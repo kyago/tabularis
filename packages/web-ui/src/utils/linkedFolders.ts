@@ -26,6 +26,7 @@ const LINKED_FOLDER_ERROR_CODES = [
     'linked_file_write_failed',
     'linked_file_conflict_modified',
     'linked_file_conflict_missing',
+    'linked_file_exists',
 ] as const;
 
 export type LinkedFolderErrorCode = (typeof LINKED_FOLDER_ERROR_CODES)[number];
@@ -124,6 +125,25 @@ export function writeLinkedSqlFile(
         expectedVersion: link.version,
         overwrite,
     });
+}
+
+/** Create a new linked file; fails with `linked_file_exists` rather than replacing one. */
+export function createLinkedSqlFile(
+    client: LinkedFoldersClient,
+    folderId: string,
+    relativePath: string,
+    content: string,
+): Promise<LinkedFileSaved> {
+    return client.call('create_linked_sql_file', {id: folderId, relativePath, content});
+}
+
+export function renameLinkedSqlFile(
+    client: LinkedFoldersClient,
+    folderId: string,
+    from: string,
+    to: string,
+): Promise<LinkedFileSaved> {
+    return client.call('rename_linked_sql_file', {id: folderId, from, to});
 }
 
 export type LinkedListingState =

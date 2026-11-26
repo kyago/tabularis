@@ -197,7 +197,8 @@
       "linked_file_too_large": "This file is too large to save (limit 50 MB).",
       "linked_file_write_failed": "The file could not be written. Check its permissions and free disk space.",
       "linked_file_conflict_modified": "The file changed on disk.",
-      "linked_file_conflict_missing": "The file no longer exists on disk."
+      "linked_file_conflict_missing": "The file no longer exists on disk.",
+      "linked_file_exists": "A file with this name already exists."
     },
     "conflict": {
       "reload": "Reload from disk",

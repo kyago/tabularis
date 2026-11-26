@@ -1594,6 +1594,17 @@ export interface CommandMap {
         'local-admin'
     >;
 
+    create_linked_sql_file: CommandDefinition<
+        {id: string; relativePath: string; content: string},
+        LinkedFileSaved,
+        'local-admin'
+    >;
+    rename_linked_sql_file: CommandDefinition<
+        {id: string; from: string; to: string},
+        LinkedFileSaved,
+        'local-admin'
+    >;
+
     get_connection_metadata: CommandDefinition<
         ConnectionIdRequest,
         ConnectionMetadata | null,

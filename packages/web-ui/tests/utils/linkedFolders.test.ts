@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {
     buildOpenLinkedFileIndex,
+    createLinkedSqlFile,
     createLinkedFileTab,
     findOpenLinkedFileTab,
     flattenLinkedTree,
@@ -9,6 +10,7 @@ import {
     getLinkedFolderErrorKey,
     linkedDirectoryKey,
     readLinkedSqlFile,
+    renameLinkedSqlFile,
     savedLinkedFileTab,
     writeLinkedSqlFile,
     type LinkedListingState,
@@ -140,6 +142,28 @@ describe('linkedFolders', () => {
     });
 
     describe('client calls', () => {
+        it('creates and renames linked files through their commands', async () => {
+            const call = vi.fn().mockResolvedValue({path: '/r/a/x.sql', version: 'v'});
+            await createLinkedSqlFile({call} as never, 'r', 'a/x.sql', 'select 1');
+            expect(call).toHaveBeenCalledWith('create_linked_sql_file', {
+                id: 'r',
+                relativePath: 'a/x.sql',
+                content: 'select 1',
+            });
+            await renameLinkedSqlFile({call} as never, 'r', 'a/x.sql', 'a/y.sql');
+            expect(call).toHaveBeenCalledWith('rename_linked_sql_file', {
+                id: 'r',
+                from: 'a/x.sql',
+                to: 'a/y.sql',
+            });
+        });
+
+        it('maps the file-exists error to a translation key', () => {
+            expect(getLinkedFolderErrorKey(new Error('linked_file_exists'))).toBe(
+                'linkedFolders.errors.linked_file_exists',
+            );
+        });
+
         it('reads and writes through the linked commands with the expected version', async () => {
             const call = vi.fn().mockResolvedValue({});
             const client = {call} as never;
