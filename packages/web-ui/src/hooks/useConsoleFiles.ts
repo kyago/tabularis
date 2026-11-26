@@ -166,8 +166,10 @@ export function useConsoleFiles(options: UseConsoleFilesOptions): ConsoleFiles {
                 continue;
             }
             if (!isConsoleRootTab(tab, rootFolderId)) continue;
-            const changed = lastQueries.current.get(tab.id) !== tab.query;
-            lastQueries.current.set(tab.id, tab.query);
+            // A moved file (rename) counts as a change, so pending edits follow it.
+            const seen = `${tab.sourceFileLink?.relativePath}\n${tab.query}`;
+            const changed = lastQueries.current.get(tab.id) !== seen;
+            lastQueries.current.set(tab.id, seen);
             // Restored dirty tabs count as changed, so edits made before a quit are saved.
             if (changed && tab.sourceFileDirty) saver.schedule(tab.id);
         }

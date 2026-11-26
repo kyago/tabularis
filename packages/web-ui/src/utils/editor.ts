@@ -7,6 +7,7 @@ import type {TypedCommandCaller} from '@/api/contract';
 import {cleanTabForStorage, restoreTabFromStorage} from './tabCleaner';
 import {filterTabsByConnection, getActiveTabForConnection} from './tabFilters';
 import {getBulkClosedTabIds} from './tabPins';
+import {isConsoleRootTab} from './consoleFiles';
 
 export interface TabsStorage {
     tabs: Tab[];
@@ -184,14 +185,16 @@ export function canDuplicateTab(type: Tab['type'] | undefined): boolean {
 
 /**
  * Notebooks and consoles that are not linked to a `.sql` file can be renamed.
- * File-backed consoles keep the file name, and other tab types cannot.
+ * File-backed consoles keep the file name, except files in the console root
+ * folder, where renaming the tab renames the file. Other tab types cannot.
  */
 export function canRenameTab(
-    tab: Pick<Tab, 'type' | 'sourceFilePath'> | null | undefined,
+    tab: Pick<Tab, 'type' | 'sourceFilePath' | 'sourceFileLink'> | null | undefined,
+    consoleRootId?: string,
 ): boolean {
     if (!tab) return false;
     if (tab.type === 'notebook') return true;
-    return tab.type === 'console' && !tab.sourceFilePath;
+    return tab.type === 'console' && (!tab.sourceFilePath || isConsoleRootTab(tab, consoleRootId));
 }
 
 /**

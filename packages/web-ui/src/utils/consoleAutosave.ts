@@ -16,11 +16,13 @@ interface TabState {
  */
 export class ConsoleAutosaver {
     private readonly tabs = new Map<string, TabState>();
+    private readonly save: (tabId: string) => Promise<AutosaveOutcome>;
+    private readonly delayMs: number;
 
-    constructor(
-        private readonly save: (tabId: string) => Promise<AutosaveOutcome>,
-        private readonly delayMs = 1000,
-    ) {}
+    constructor(save: (tabId: string) => Promise<AutosaveOutcome>, delayMs = 1000) {
+        this.save = save;
+        this.delayMs = delayMs;
+    }
 
     schedule(tabId: string): void {
         const state = this.state(tabId);

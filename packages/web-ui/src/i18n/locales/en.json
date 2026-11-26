@@ -166,6 +166,10 @@
     "beta": "Beta",
     "dismiss": "Dismiss"
   },
+  "consoleFiles": {
+    "saveFailed": "Couldn't save the console file",
+    "renameFailed": "Couldn't rename the console file"
+  },
   "linkedFolders": {
     "tab": "SQL Files",
     "chooseTitle": "Choose a folder of SQL scripts",

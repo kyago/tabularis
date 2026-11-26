@@ -1535,3 +1535,16 @@ describe('consoleSummaries', () => {
         ]);
     });
 });
+
+describe('canRenameTab with a console root', () => {
+    const tab = {
+        type: 'console' as const,
+        sourceFilePath: '/x.sql',
+        sourceFileLink: {folderId: 'r', relativePath: 'a/x.sql', version: 'v'},
+    };
+    it('allows renaming files in the console root only', () => {
+        expect(canRenameTab(tab, 'r')).toBe(true);
+        expect(canRenameTab(tab, 'other')).toBe(false);
+        expect(canRenameTab(tab)).toBe(false);
+    });
+});

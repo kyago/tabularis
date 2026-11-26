@@ -199,6 +199,28 @@ describe('useConsoleFiles', () => {
         expect(t.call).not.toHaveBeenCalled();
     });
 
+    it('reschedules a dirty tab after its file moves', async () => {
+        const t = setup([linkedTab()], {
+            write_linked_sql_file: () => saved('/r/Santa BO/y.sql'),
+        });
+        // The editor pauses while renaming, resumes, then points the tab at the new path.
+        act(() => t.hook.result.current.files.pause('t1'));
+        act(() => t.hook.result.current.files.resume('t1'));
+        await act(async () => {
+            t.hook.result.current.setTabs((current) =>
+                current.map((tab) => ({
+                    ...tab,
+                    sourceFilePath: '/r/Santa BO/y.sql',
+                    sourceFileLink: {...tab.sourceFileLink!, relativePath: 'Santa BO/y.sql'},
+                })),
+            );
+        });
+        await t.tick(1000);
+        expect(t.calls('write_linked_sql_file').map((args) => args.relativePath)).toEqual([
+            'Santa BO/y.sql',
+        ]);
+    });
+
     it('reports a conflict and stops autosaving that tab', async () => {
         const t = setup([linkedTab()], {
             write_linked_sql_file: () => Promise.reject(new Error('linked_file_conflict_modified')),

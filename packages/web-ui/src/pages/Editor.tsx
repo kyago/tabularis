@@ -228,11 +228,14 @@ import {
     getLinkedFileConflict,
     getLinkedFolderErrorKey,
     readLinkedSqlFile,
+    renameLinkedSqlFile,
     savedLinkedFileTab,
     writeLinkedSqlFile,
     type LinkedFileConflictKind,
 } from '@/utils/linkedFolders';
 import {LinkedFileConflictModal} from '@/components/modals/LinkedFileConflictModal';
+import {useConsoleFiles} from '@/hooks/useConsoleFiles';
+import {renamedSqlPath, titleFromSqlPath} from '@/utils/consoleFiles';
 import {useSecondaryWindows} from '@/hooks/useSecondaryWindows';
 import type {
     BatchStatementResult,
@@ -347,7 +350,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
     } = useDatabase();
     const {allDrivers} = useDrivers();
     const {explorerConnectionId} = useConnectionLayoutContext();
-    const {settings} = useSettings();
+    const {settings, updateSetting} = useSettings();
     const {saveQuery} = useSavedQueries();
     const {addEntry: addHistoryEntry} = useQueryHistory();
     const {
@@ -475,12 +478,52 @@ export const Editor = ({commandScopeId}: EditorProps) => {
         setTabContextMenu({x: e.clientX, y: e.clientY, tabId});
     };
 
-    const startTabRename = useCallback((tabId: string) => {
-        const tab = tabsRef.current.find((t) => t.id === tabId);
-        if (!tab || !canRenameTab(tab)) return;
-        setEditingTabId(tabId);
-        setEditingTabTitle(tab.title);
+    // Conflicts wait in line: autosave can hit several tabs at once (window blur).
+    const [linkedConflicts, setLinkedConflicts] = useState<
+        {tabId: string; kind: LinkedFileConflictKind}[]
+    >([]);
+    const linkedConflict = linkedConflicts[0] ?? null;
+    const pushLinkedConflict = useCallback((tabId: string, kind: LinkedFileConflictKind) => {
+        setLinkedConflicts((queue) =>
+            queue.some((c) => c.tabId === tabId)
+                ? queue.map((c) => (c.tabId === tabId ? {tabId, kind} : c))
+                : [...queue, {tabId, kind}],
+        );
     }, []);
+    const clearLinkedConflict = useCallback((tabId: string) => {
+        setLinkedConflicts((queue) => queue.filter((c) => c.tabId !== tabId));
+    }, []);
+
+    const consoleRootFolderId = settings.consoleRootFolderId;
+    const consoleFiles = useConsoleFiles({
+        client,
+        tabs,
+        activeTabId,
+        connectionId: activeConnectionId,
+        connectionName: activeConnectionName,
+        rootFolderId: consoleRootFolderId,
+        folderNames: settings.consoleFolderNames,
+        setFolderName: (connectionId, name) =>
+            updateSetting('consoleFolderNames', (prev) => ({...prev, [connectionId]: name})),
+        updateTab,
+        onConflict: pushLinkedConflict,
+        onError: (_tabId, error) => {
+            const key = getLinkedFolderErrorKey(error);
+            showToast(`${t('consoleFiles.saveFailed')}: ${key ? t(key) : String(error)}`, {
+                kind: 'error',
+            });
+        },
+    });
+
+    const startTabRename = useCallback(
+        (tabId: string) => {
+            const tab = tabsRef.current.find((t) => t.id === tabId);
+            if (!tab || !canRenameTab(tab, consoleRootFolderId)) return;
+            setEditingTabId(tabId);
+            setEditingTabTitle(tab.title);
+        },
+        [consoleRootFolderId],
+    );
 
     const commitTabRename = useCallback(() => {
         const tabId = editingTabId;
@@ -489,6 +532,35 @@ export const Editor = ({commandScopeId}: EditorProps) => {
         const title = editingTabTitle.trim();
         const tab = tabsRef.current.find((t) => t.id === tabId);
         if (!tab || !title || title === tab.title) return;
+        const link = tab.sourceFileLink;
+        if (link && consoleFiles.isConsoleRootTab(tab)) {
+            const to = renamedSqlPath(link.relativePath, title);
+            if (to === link.relativePath) return;
+            // No autosave to the old path while the file moves; the new path reschedules it.
+            consoleFiles.pause(tabId);
+            updateTab(tabId, {title: titleFromSqlPath(to)});
+            renameLinkedSqlFile(client, link.folderId, link.relativePath, to)
+                .then((saved) => {
+                    consoleFiles.resume(tabId);
+                    updateTab(tabId, (current) => ({
+                        sourceFilePath: saved.path,
+                        sourceFileLink: {...(current.sourceFileLink ?? link), relativePath: to},
+                    }));
+                })
+                .catch((error) => {
+                    consoleFiles.resume(tabId);
+                    updateTab(tabId, {title: tab.title});
+                    const key = getLinkedFolderErrorKey(error);
+                    showAlert(
+                        `${t('consoleFiles.renameFailed')}: ${key ? t(key) : String(error)}`,
+                        {
+                            title: t('common.error'),
+                            kind: 'error',
+                        },
+                    );
+                });
+            return;
+        }
         updateTab(tabId, {title});
         // Persist the rename to the notebook file too (covers background tabs whose
         // NotebookView isn't mounted to sync the title automatically).
@@ -497,7 +569,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                 console.error('Failed to rename notebook:', e),
             );
         }
-    }, [client, editingTabId, editingTabTitle, updateTab]);
+    }, [client, consoleFiles, editingTabId, editingTabTitle, showAlert, t, updateTab]);
 
     const handleConvertToConsole = useCallback(
         (tabId: string) => {
@@ -726,10 +798,6 @@ export const Editor = ({commandScopeId}: EditorProps) => {
         [],
     );
 
-    const [linkedConflict, setLinkedConflict] = useState<{
-        tabId: string;
-        kind: LinkedFileConflictKind;
-    } | null>(null);
     const [isResolvingLinkedConflict, setIsResolvingLinkedConflict] = useState(false);
 
     // Linked files are written only while the disk copy still matches what the
@@ -749,12 +817,13 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                         currentTab.query,
                     ),
                 );
-                setLinkedConflict(null);
+                clearLinkedConflict(tab.id);
+                consoleFiles.resume(tab.id);
                 showToast(t('editor.sqlFileSaved'), {kind: 'success'});
             } catch (error) {
                 const kind = getLinkedFileConflict(error);
                 if (kind) {
-                    setLinkedConflict({tabId: tab.id, kind});
+                    pushLinkedConflict(tab.id, kind);
                     return;
                 }
                 const key = getLinkedFolderErrorKey(error);
@@ -764,7 +833,16 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                 });
             }
         },
-        [client, showAlert, showToast, t, updateTab],
+        [
+            client,
+            clearLinkedConflict,
+            consoleFiles,
+            pushLinkedConflict,
+            showAlert,
+            showToast,
+            t,
+            updateTab,
+        ],
     );
 
     const handleSaveSqlFile = useCallback(
@@ -797,7 +875,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                         }),
                     );
                 }
-                setLinkedConflict(null);
+                clearLinkedConflict(tab.id);
                 showToast(t('editor.sqlFileSaved'), {kind: 'success'});
             } catch (error) {
                 showAlert(`${t('editor.saveSqlFileError')}: ${String(error)}`, {
@@ -806,7 +884,16 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                 });
             }
         },
-        [client, platform, saveLinkedSqlFile, showAlert, showToast, t, updateTab],
+        [
+            client,
+            clearLinkedConflict,
+            platform,
+            saveLinkedSqlFile,
+            showAlert,
+            showToast,
+            t,
+            updateTab,
+        ],
     );
 
     const linkedConflictTab = linkedConflict
@@ -832,7 +919,8 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                     sourceFileDirty: false,
                     sourceFileLink: {...link, version: file.version},
                 });
-                setLinkedConflict(null);
+                clearLinkedConflict(tab.id);
+                consoleFiles.resume(tab.id);
             } catch (error) {
                 const key = getLinkedFolderErrorKey(error);
                 showAlert(`${t('editor.openSqlFileError')}: ${key ? t(key) : String(error)}`, {
@@ -843,7 +931,16 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                 setIsResolvingLinkedConflict(false);
             }
         },
-        [client, linkedConflictTab, saveLinkedSqlFile, showAlert, t, updateTab],
+        [
+            client,
+            clearLinkedConflict,
+            consoleFiles,
+            linkedConflictTab,
+            saveLinkedSqlFile,
+            showAlert,
+            t,
+            updateTab,
+        ],
     );
 
     const isEditorOpen = !isTableTab && (activeTab?.isEditorOpen ?? activeTab?.type !== 'table');
@@ -1225,24 +1322,40 @@ export const Editor = ({commandScopeId}: EditorProps) => {
         detachedTabIdsRef.current = detachedTabIds;
     }, [tabs, activeTabId, activeConnectionId, detachedTabIds]);
 
-    const requestTabClosure = useCallback((tabIds: string[], action: () => void) => {
-        // EditorProvider releases a closed tab's session once it leaves the list.
-        const close = () => {
-            setTransactionTabIds((prev) => {
-                if (!tabIds.some((id) => prev.has(id))) return prev;
-                const next = new Set(prev);
-                for (const id of tabIds) next.delete(id);
-                return next;
+    const requestTabClosure = useCallback(
+        (tabIds: string[], action: () => void) => {
+            // EditorProvider releases a closed tab's session once it leaves the list.
+            const close = () => {
+                setTransactionTabIds((prev) => {
+                    if (!tabIds.some((id) => prev.has(id))) return prev;
+                    const next = new Set(prev);
+                    for (const id of tabIds) next.delete(id);
+                    return next;
+                });
+                action();
+            };
+            // Console-root files are saved instead of asked about.
+            const askIds = tabIds.filter((id) => {
+                const tab = tabsRef.current.find((t) => t.id === id);
+                return !tab || !consoleFiles.isConsoleRootTab(tab);
             });
-            action();
-        };
-        if (!hasUnsavedSqlFileTabs(tabsRef.current, tabIds)) {
-            close();
-            return;
-        }
-        pendingTabCloseActionRef.current = close;
-        setHasPendingSqlFileClose(true);
-    }, []);
+            const askOrClose = () => {
+                if (!hasUnsavedSqlFileTabs(tabsRef.current, askIds)) {
+                    close();
+                    return;
+                }
+                pendingTabCloseActionRef.current = close;
+                setHasPendingSqlFileClose(true);
+            };
+            if (askIds.length === tabIds.length) {
+                askOrClose();
+                return;
+            }
+            // A failed save keeps every tab of this close action open.
+            void consoleFiles.flushBeforeClose(tabIds).then((saved) => saved && askOrClose());
+        },
+        [consoleFiles],
+    );
 
     const clearEntryScrollTops = useCallback((tabId: string) => {
         clearScrollTopsForTab(scrollTopByEntryKeyRef.current, tabId);
@@ -5545,7 +5658,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                                 <span
                                     className="truncate flex-1 flex items-center gap-1"
                                     onDoubleClick={
-                                        canRenameTab(tab)
+                                        canRenameTab(tab, consoleRootFolderId)
                                             ? (e) => {
                                                   e.stopPropagation();
                                                   startTabRename(tab.id);
@@ -7317,7 +7430,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                                           {separator: true},
                                       ]
                                     : []),
-                                ...(canRenameTab(contextTab)
+                                ...(canRenameTab(contextTab, consoleRootFolderId)
                                     ? [
                                           {
                                               label: t('editor.renameTab'),
@@ -7449,12 +7562,13 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                 kind={linkedConflict?.kind ?? 'modified'}
                 fileName={linkedConflictTab?.title ?? ''}
                 busy={isResolvingLinkedConflict}
-                onClose={() => setLinkedConflict(null)}
+                // Closing keeps that tab's autosave paused; the next save asks again.
+                onClose={() => linkedConflict && clearLinkedConflict(linkedConflict.tabId)}
                 onOverwrite={() => void resolveLinkedConflict('overwrite')}
                 onReload={() => void resolveLinkedConflict('reload')}
                 onSaveAs={() => {
                     const tab = linkedConflictTab;
-                    setLinkedConflict(null);
+                    if (linkedConflict) clearLinkedConflict(linkedConflict.tabId);
                     if (tab) void handleSaveSqlFile(tab, true);
                 }}
             />

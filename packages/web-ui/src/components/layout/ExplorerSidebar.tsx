@@ -65,6 +65,7 @@ import {getSavedQueryExportFileName} from '@/utils/sqlFile';
 import {formatSavedQueriesAsSql} from '@/utils/savedQueryExport';
 import {useEscapeKey} from '@/hooks/useEscapeKey';
 import {useSettings} from '@/hooks/useSettings';
+import {titleFromSqlPath} from '@/utils/consoleFiles';
 import {useDatabase} from '@/hooks/useDatabase';
 import {useEditor} from '@/hooks/useEditor';
 import {useSavedQueries} from '@/hooks/useSavedQueries';
@@ -660,7 +661,13 @@ export const ExplorerSidebar = ({
             if (existing) {
                 setActiveTabId(existing.id);
             } else {
-                addTab(createLinkedFileTab(folderId, relativePath, file));
+                addTab({
+                    ...createLinkedFileTab(folderId, relativePath, file),
+                    // Console-folder tabs are named like consoles; renaming them renames the file.
+                    ...(folderId === settings.consoleRootFolderId
+                        ? {title: titleFromSqlPath(relativePath)}
+                        : {}),
+                });
             }
             navigate('/editor');
         } catch (error) {
