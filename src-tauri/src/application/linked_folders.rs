@@ -27,6 +27,7 @@ pub const LINKED_FILE_TOO_LARGE: &str = "linked_file_too_large";
 pub const LINKED_FILE_WRITE_FAILED: &str = "linked_file_write_failed";
 pub const LINKED_FILE_CONFLICT_MODIFIED: &str = "linked_file_conflict_modified";
 pub const LINKED_FILE_CONFLICT_MISSING: &str = "linked_file_conflict_missing";
+pub const LINKED_FILE_EXISTS: &str = "linked_file_exists";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -434,6 +435,100 @@ pub fn write_linked_sql_file(
         }
         Err(_) => Err(LINKED_FILE_UNREADABLE.to_string()),
     }
+}
+
+/// Writes a new SQL file, creating missing parent directories inside the root.
+/// Never replaces an existing file (including a case-only match on a
+/// case-insensitive file system): that is [`LINKED_FILE_EXISTS`].
+pub fn create_linked_sql_file(
+    store: &Path,
+    id: &str,
+    relative: &str,
+    content: &str,
+) -> Result<LinkedFileSaved, String> {
+    require_sql_file_name(relative)?;
+    if content.len() as u64 > MAX_SQL_FILE_BYTES {
+        return Err(LINKED_FILE_TOO_LARGE.to_string());
+    }
+    let root = canonical_root(&find_folder(store, id)?)?;
+    let segments = split_relative_path(relative)?;
+    let (file_name, parents) = segments
+        .split_last()
+        .ok_or_else(|| LINKED_PATH_NOT_SQL_FILE.to_string())?;
+
+    // Create one level at a time, checking each existing level stays inside
+    // the root, so a symlinked parent cannot make us create directories outside it.
+    let mut directory = root.clone();
+    for segment in parents {
+        let next = directory.join(segment);
+        if fs::symlink_metadata(&next).is_err() {
+            fs::create_dir(&next).map_err(|_| LINKED_FILE_WRITE_FAILED.to_string())?;
+        }
+        directory = fs::canonicalize(&next).map_err(|_| LINKED_FILE_WRITE_FAILED.to_string())?;
+        if !directory.starts_with(&root) || !directory.is_dir() {
+            return Err(LINKED_PATH_OUTSIDE_ROOT.to_string());
+        }
+    }
+    let target = directory.join(file_name);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::AlreadyExists => LINKED_FILE_EXISTS.to_string(),
+            _ => LINKED_FILE_WRITE_FAILED.to_string(),
+        })?;
+    std::io::Write::write_all(&mut file, content.as_bytes())
+        .map_err(|_| LINKED_FILE_WRITE_FAILED.to_string())?;
+    let resolved = fs::canonicalize(&target).map_err(|_| LINKED_FILE_WRITE_FAILED.to_string())?;
+    Ok(LinkedFileSaved {
+        path: path_text(&resolved)?,
+        version: content_version(content),
+    })
+}
+
+/// Renames an SQL file inside the root. The target directory must exist and
+/// the target must not be another existing file; a case-only rename is allowed.
+pub fn rename_linked_sql_file(
+    store: &Path,
+    id: &str,
+    from: &str,
+    to: &str,
+) -> Result<LinkedFileSaved, String> {
+    require_sql_file_name(from)?;
+    require_sql_file_name(to)?;
+    let root = canonical_root(&find_folder(store, id)?)?;
+    let source = resolve_existing(&root, from)?;
+    if !source.is_file() {
+        return Err(LINKED_FILE_CONFLICT_MISSING.to_string());
+    }
+    let segments = split_relative_path(to)?;
+    let (file_name, parents) = segments
+        .split_last()
+        .ok_or_else(|| LINKED_PATH_NOT_SQL_FILE.to_string())?;
+    let mut directory = root.clone();
+    for segment in parents {
+        directory.push(segment);
+    }
+    let directory =
+        fs::canonicalize(&directory).map_err(|_| LINKED_FILE_CONFLICT_MISSING.to_string())?;
+    if !directory.starts_with(&root) || !directory.is_dir() {
+        return Err(LINKED_PATH_OUTSIDE_ROOT.to_string());
+    }
+    let target = directory.join(file_name);
+    if fs::symlink_metadata(&target).is_ok()
+        && fs::canonicalize(&target).ok() != Some(source.clone())
+    {
+        return Err(LINKED_FILE_EXISTS.to_string());
+    }
+    fs::rename(&source, &target).map_err(|_| LINKED_FILE_WRITE_FAILED.to_string())?;
+    let content = read_file_content(&target)?;
+    Ok(LinkedFileSaved {
+        path: path_text(
+            &fs::canonicalize(&target).map_err(|_| LINKED_FILE_WRITE_FAILED.to_string())?,
+        )?,
+        version: content_version(&content),
+    })
 }
 
 fn write_content(path: &Path, content: &str) -> Result<(), String> {

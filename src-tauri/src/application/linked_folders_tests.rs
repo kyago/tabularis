@@ -600,3 +600,125 @@ fn write_failures_use_a_stable_code_without_the_path() {
         assert_eq!(error, LINKED_FILE_WRITE_FAILED);
     }
 }
+
+#[test]
+fn create_makes_missing_parent_directories_inside_root() {
+    let fixture = Fixture::new();
+    let folder = fixture.link();
+    let saved = create_linked_sql_file(
+        &fixture.store,
+        &folder.id,
+        "Santa BO/Console.sql",
+        "select 1",
+    )
+    .unwrap();
+    let file = fixture.root().join("Santa BO/Console.sql");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "select 1");
+    assert_eq!(saved.version, content_version("select 1"));
+    assert_eq!(PathBuf::from(&saved.path), fs::canonicalize(&file).unwrap());
+}
+
+#[test]
+fn create_refuses_an_existing_file() {
+    let fixture = Fixture::new();
+    let folder = fixture.link();
+    create_linked_sql_file(&fixture.store, &folder.id, "a/x.sql", "first").unwrap();
+    assert_eq!(
+        create_linked_sql_file(&fixture.store, &folder.id, "a/x.sql", "second").unwrap_err(),
+        LINKED_FILE_EXISTS
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.root().join("a/x.sql")).unwrap(),
+        "first"
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn create_refuses_a_case_only_duplicate_on_case_insensitive_fs() {
+    let fixture = Fixture::new();
+    let folder = fixture.link();
+    create_linked_sql_file(&fixture.store, &folder.id, "a/Console.sql", "first").unwrap();
+    assert_eq!(
+        create_linked_sql_file(&fixture.store, &folder.id, "a/console.sql", "second").unwrap_err(),
+        LINKED_FILE_EXISTS
+    );
+}
+
+#[test]
+fn create_rejects_escapes_and_non_sql() {
+    let fixture = Fixture::new();
+    let folder = fixture.link();
+    assert_eq!(
+        create_linked_sql_file(&fixture.store, &folder.id, "../x.sql", "x").unwrap_err(),
+        LINKED_PATH_OUTSIDE_ROOT
+    );
+    assert_eq!(
+        create_linked_sql_file(&fixture.store, &folder.id, "a/x.txt", "x").unwrap_err(),
+        LINKED_PATH_NOT_SQL_FILE
+    );
+    assert!(!fixture.workspace.path().join("x.sql").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn create_refuses_a_parent_symlinked_outside_root() {
+    let fixture = Fixture::new();
+    let folder = fixture.link();
+    let external = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(external.path(), fixture.root().join("out")).unwrap();
+    assert_eq!(
+        create_linked_sql_file(&fixture.store, &folder.id, "out/x.sql", "x").unwrap_err(),
+        LINKED_PATH_OUTSIDE_ROOT
+    );
+    assert!(!external.path().join("x.sql").exists());
+}
+
+#[test]
+fn rename_moves_the_file_and_refuses_existing_targets() {
+    let fixture = Fixture::new();
+    let folder = fixture.link();
+    create_linked_sql_file(&fixture.store, &folder.id, "a/x.sql", "select 1").unwrap();
+    create_linked_sql_file(&fixture.store, &folder.id, "a/z.sql", "z").unwrap();
+
+    let saved = rename_linked_sql_file(&fixture.store, &folder.id, "a/x.sql", "a/y.sql").unwrap();
+    assert!(!fixture.root().join("a/x.sql").exists());
+    let renamed = fixture.root().join("a/y.sql");
+    assert_eq!(fs::read_to_string(&renamed).unwrap(), "select 1");
+    assert_eq!(
+        PathBuf::from(&saved.path),
+        fs::canonicalize(&renamed).unwrap()
+    );
+    assert_eq!(saved.version, content_version("select 1"));
+
+    assert_eq!(
+        rename_linked_sql_file(&fixture.store, &folder.id, "a/y.sql", "a/z.sql").unwrap_err(),
+        LINKED_FILE_EXISTS
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.root().join("a/z.sql")).unwrap(),
+        "z"
+    );
+    assert_eq!(
+        rename_linked_sql_file(&fixture.store, &folder.id, "a/gone.sql", "a/w.sql").unwrap_err(),
+        LINKED_FILE_CONFLICT_MISSING
+    );
+    assert_eq!(
+        rename_linked_sql_file(&fixture.store, &folder.id, "a/y.sql", "../y.sql").unwrap_err(),
+        LINKED_PATH_OUTSIDE_ROOT
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn rename_allows_a_case_only_change() {
+    let fixture = Fixture::new();
+    let folder = fixture.link();
+    create_linked_sql_file(&fixture.store, &folder.id, "a/x.sql", "x").unwrap();
+    rename_linked_sql_file(&fixture.store, &folder.id, "a/x.sql", "a/X.sql").unwrap();
+    let names: Vec<String> = fs::read_dir(fixture.root().join("a"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, vec!["X.sql".to_string()]);
+}

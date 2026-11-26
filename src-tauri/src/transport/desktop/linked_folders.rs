@@ -129,3 +129,26 @@ pub async fn write_linked_sql_file<R: Runtime>(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn create_linked_sql_file<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    relative_path: String,
+    content: String,
+) -> Result<LinkedFileSaved, String> {
+    let store = store(&app);
+    blocking(move || linked_folders::create_linked_sql_file(&store, &id, &relative_path, &content))
+        .await
+}
+
+#[tauri::command]
+pub async fn rename_linked_sql_file<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    from: String,
+    to: String,
+) -> Result<LinkedFileSaved, String> {
+    let store = store(&app);
+    blocking(move || linked_folders::rename_linked_sql_file(&store, &id, &from, &to)).await
+}
