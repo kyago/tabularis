@@ -295,6 +295,12 @@ pub struct AppConfig {
     /// Per-connection `table.column` include/exclude overrides, keyed by connection id.
     pub column_masking_overrides: Option<HashMap<String, ColumnMaskingOverride>>,
 
+    // ----- Console files -----
+    /// Linked folder whose per-connection subfolders back the query consoles.
+    pub console_root_folder_id: Option<String>,
+    /// Console subfolder name per connection id, fixed the first time it is needed.
+    pub console_folder_names: Option<HashMap<String, String>>,
+
     // ----- Session restore -----
     /// Reconnect to the last active connection on startup. Default: true.
     pub auto_connect_last_connection: Option<bool>,
@@ -941,6 +947,26 @@ mod tests {
     fn parse_config_file_distrusts_malformed_content() {
         let (_, trusted) = parse_config_file(Ok("{ truncated".to_string()));
         assert!(!trusted);
+    }
+
+    #[test]
+    fn console_folder_settings_round_trip_through_config_file() {
+        let json = r#"{"consoleRootFolderId":"f1","consoleFolderNames":{"c1":"Santa BO"}}"#;
+        let config: AppConfig = serde_json::from_str(json).unwrap();
+        let saved = serde_json::to_string_pretty(&config).unwrap();
+        let reloaded = parse_config_file(Ok(saved.clone())).0;
+
+        assert_eq!(reloaded.console_root_folder_id.as_deref(), Some("f1"));
+        assert_eq!(
+            reloaded
+                .console_folder_names
+                .unwrap()
+                .get("c1")
+                .map(String::as_str),
+            Some("Santa BO")
+        );
+        assert!(saved.contains("\"consoleRootFolderId\""));
+        assert!(saved.contains("\"consoleFolderNames\""));
     }
 
     #[test]
