@@ -169,6 +169,28 @@ export function resolveFlatMultiDbTabDatabase(
 }
 
 /**
+ * The `database / schema` a query tab runs on, for the editor's connection
+ * chip. Mirrors where `runQuery` sends the tab: the tab's own target first,
+ * then the connection's active database and schema.
+ */
+export function resolveTabRunTarget(
+    tab: TabDatabaseTarget | null | undefined,
+    opts: {
+        isFlatMultiDb: boolean;
+        supportsSchemas: boolean;
+        selectedDatabases: string[];
+        activeDatabaseName: string | null;
+        activeSchema: string | null;
+    },
+): string {
+    // The flat multi-db layout keeps the database in `schema`, so there is no schema part.
+    if (opts.isFlatMultiDb) return resolveFlatMultiDbTabDatabase(tab, opts.selectedDatabases) ?? '';
+    const database = tab?.database || opts.activeDatabaseName;
+    const schema = opts.supportsSchemas ? (tab?.schema ?? opts.activeSchema) : null;
+    return [database, schema].filter(Boolean).join(' / ');
+}
+
+/**
  * The tab fields to set when the toolbar selector picks `database` in the flat
  * multi-database layout. `database` is cleared so a leftover per-tab database
  * override (from a saved query) cannot keep the next run on the old database.

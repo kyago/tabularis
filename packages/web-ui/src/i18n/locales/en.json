@@ -2126,6 +2126,7 @@
     "cursorSelection": "{{length}} selected",
     "cursorSelections": "{{selections}} selections, {{length}} selected",
     "cursorStatusLabel": "Cursor position and selection",
+    "connectionContextLabel": "Query connection, database and schema",
     "cursorSelectionHint": "The selected length counts UTF-16 code units, as the editor does",
     "convertToConsole": "Convert to Console",
     "parameters": "Parameters",

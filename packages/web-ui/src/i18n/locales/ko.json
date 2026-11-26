@@ -2020,6 +2020,7 @@
     "cursorSelection": "{{length}} 선택됨",
     "cursorSelections": "선택 {{selections}}개, {{length}} 선택됨",
     "cursorStatusLabel": "커서 위치 및 선택",
+    "connectionContextLabel": "쿼리 연결, 데이터베이스, 스키마",
     "cursorSelectionHint": "선택 길이는 편집기와 같이 UTF-16 코드 단위로 셉니다",
     "convertToConsole": "콘솔로 변환",
     "parameters": "매개변수",

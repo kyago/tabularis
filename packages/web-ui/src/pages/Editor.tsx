@@ -51,6 +51,7 @@ import {
     usesMultiDatabaseLayout,
     resolveHistoryDatabase,
     resolveFlatMultiDbTabDatabase,
+    resolveTabRunTarget,
     selectFlatMultiDbTabDatabase,
     toFlatMultiDbTabTarget,
 } from '@/utils/database';
@@ -870,6 +871,15 @@ export const Editor = ({commandScopeId}: EditorProps) => {
     const activeTabFlatDatabase = isMultiDb
         ? resolveFlatMultiDbTabDatabase(activeTab, selectedDatabases)
         : undefined;
+    const showConnectionChip =
+        !!activeConnectionName && !isTableTab && activeTab?.type !== 'query_builder';
+    const tabRunTarget = resolveTabRunTarget(activeTab, {
+        isFlatMultiDb: isMultiDb,
+        supportsSchemas: activeCapabilities?.schemas === true,
+        selectedDatabases,
+        activeDatabaseName,
+        activeSchema,
+    });
 
     // Update window title when the active tab changes
     useEffect(() => {
@@ -5958,7 +5968,28 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                         </div>
                     )}
 
-                    <div ref={exportMenuRef} className="relative ml-auto shrink-0">
+                    {showConnectionChip && (
+                        <div
+                            role="status"
+                            aria-label={t('editor.connectionContextLabel')}
+                            title={`${activeConnectionName} · ${tabRunTarget}`}
+                            className="ml-auto min-w-0 flex items-center gap-1.5 px-2 h-[30px] rounded border border-default text-xs text-muted select-none whitespace-nowrap"
+                        >
+                            <Database size={12} className="shrink-0" />
+                            <span className="truncate max-w-[160px] @[800px]:max-w-[320px]">
+                                <span className="text-secondary">{activeConnectionName}</span>
+                                {tabRunTarget && ` · ${tabRunTarget}`}
+                            </span>
+                        </div>
+                    )}
+
+                    <div
+                        ref={exportMenuRef}
+                        className={clsx(
+                            'relative shrink-0',
+                            showConnectionChip ? 'ml-1 @[560px]:ml-2' : 'ml-auto',
+                        )}
+                    >
                         <button
                             onClick={() => setExportMenuOpen(!exportMenuOpen)}
                             disabled={!canExportActiveResult}

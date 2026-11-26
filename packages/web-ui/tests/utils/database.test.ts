@@ -13,6 +13,7 @@ import {
     reconcileDatabaseSelection,
     resolveHistoryDatabase,
     resolveFlatMultiDbTabDatabase,
+    resolveTabRunTarget,
     selectFlatMultiDbTabDatabase,
     toFlatMultiDbTabTarget,
 } from '@/utils/database';
@@ -565,5 +566,36 @@ describe('toFlatMultiDbTabTarget', () => {
         // The run uses `schema` as the per-database pool in this layout.
         expect(tabInput.schema).toBe('analytics_db');
         expect(resolveHistoryDatabase(tabInput, true, 'main_db')).toBe('analytics_db');
+    });
+});
+
+describe('resolveTabRunTarget', () => {
+    const base = {
+        isFlatMultiDb: false,
+        supportsSchemas: true,
+        selectedDatabases: [],
+        activeDatabaseName: 'app',
+        activeSchema: 'public',
+    };
+
+    it('shows the database and the tab schema, falling back to the active schema', () => {
+        expect(resolveTabRunTarget({schema: 'sales'}, base)).toBe('app / sales');
+        expect(resolveTabRunTarget({}, base)).toBe('app / public');
+    });
+
+    it('prefers the tab database of a schema-based multi-db tab', () => {
+        expect(resolveTabRunTarget({database: 'other', schema: 'x'}, base)).toBe('other / x');
+    });
+
+    it('omits the schema when the driver has none', () => {
+        expect(resolveTabRunTarget({schema: 'stale'}, {...base, supportsSchemas: false})).toBe(
+            'app',
+        );
+    });
+
+    it('shows only the tab database in the flat multi-db layout', () => {
+        const flat = {...base, isFlatMultiDb: true, selectedDatabases: ['a', 'b']};
+        expect(resolveTabRunTarget({schema: 'b'}, flat)).toBe('b');
+        expect(resolveTabRunTarget({}, flat)).toBe('a');
     });
 });
