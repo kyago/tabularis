@@ -240,6 +240,27 @@ describe('Editor console files', () => {
         expect(await screen.findByText('daily')).toBeInTheDocument();
     });
 
+    it('waits for an in-flight save before renaming the file', async () => {
+        let finish!: (value: unknown) => void;
+        backend({
+            write_linked_sql_file: () => new Promise((resolve) => (finish = resolve)),
+            rename_linked_sql_file: () =>
+                Promise.resolve({path: '/sql/Santa BO/daily.sql', version: 'v2'}),
+        });
+        render(<Harness initialTabs={[rootTab('t1', 'Console', dirty)]} />);
+        await waitFor(() => expect(calls('write_linked_sql_file')).toHaveLength(1), {
+            timeout: 3000,
+        });
+        fireEvent.doubleClick(screen.getByText('Console'));
+        const input = screen.getByRole('textbox', {name: 'editor.renameTab'});
+        fireEvent.change(input, {target: {value: 'daily'}});
+        fireEvent.keyDown(input, {key: 'Enter'});
+        await act(async () => {});
+        expect(calls('rename_linked_sql_file')).toHaveLength(0);
+        await act(async () => finish({path: '/sql/Santa BO/Console.sql', version: 'v2'}));
+        await waitFor(() => expect(calls('rename_linked_sql_file')).toHaveLength(1));
+    });
+
     it('reverts the title when the rename fails', async () => {
         backend({rename_linked_sql_file: () => Promise.reject(new Error('linked_file_exists'))});
         render(<Harness initialTabs={[rootTab('t1', 'Console')]} />);

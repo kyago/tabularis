@@ -126,7 +126,8 @@ export interface Settings {
     editorAcceptSuggestionOnEnter?: boolean;
     /** Enable Vim keybindings in SQL editors. Default: false. */
     editorVimMode?: boolean;
-    /** Linked folder whose per-connection subfolders back the query consoles; unset = off. */
+    /** Linked folder whose per-connection subfolders back the query consoles; unset or `""` = off
+     * (`""` because the backend config merge cannot clear a field). */
     consoleRootFolderId?: string;
     /** Console subfolder name per connection id, fixed the first time it is needed. */
     consoleFolderNames?: Record<string, string>;

@@ -68,7 +68,7 @@ describe('LinkedFoldersSection console folder', () => {
         });
         expect(pressed).toHaveAttribute('aria-pressed', 'true');
         fireEvent.click(pressed);
-        expect(mocks.updateSetting).toHaveBeenLastCalledWith('consoleRootFolderId', undefined);
+        expect(mocks.updateSetting).toHaveBeenLastCalledWith('consoleRootFolderId', '');
     });
 
     it('clears the console folder when it is unlinked', async () => {
@@ -76,7 +76,7 @@ describe('LinkedFoldersSection console folder', () => {
         renderSection();
         fireEvent.click(await screen.findByRole('button', {name: 'linkedFolders.unlink'}));
         await waitFor(() =>
-            expect(mocks.updateSetting).toHaveBeenCalledWith('consoleRootFolderId', undefined),
+            expect(mocks.updateSetting).toHaveBeenCalledWith('consoleRootFolderId', ''),
         );
     });
 
@@ -84,6 +84,15 @@ describe('LinkedFoldersSection console folder', () => {
         mocks.settings = {consoleRootFolderId: 'r', consoleFolderNames: {c1: 'Santa BO'}};
         renderSection();
         await waitFor(() => expect(listedPaths()).toEqual(['', 'Santa BO']));
+    });
+
+    it('treats an empty console root as off', async () => {
+        mocks.settings = {consoleRootFolderId: ''};
+        renderSection();
+        const button = await screen.findByRole('button', {
+            name: 'linkedFolders.useAsConsoleFolder',
+        });
+        expect(button).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('expands only the root while the data source has no folder yet', async () => {

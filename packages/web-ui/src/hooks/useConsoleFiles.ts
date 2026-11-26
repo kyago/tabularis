@@ -41,7 +41,10 @@ export interface ConsoleFiles {
     /** True when every console-root tab among `tabIds` is on disk. */
     flushBeforeClose(tabIds: string[]): Promise<boolean>;
     pause(tabId: string): void;
+    /** Resumes autosave and schedules a save if the tab has unsaved edits. */
     resume(tabId: string): void;
+    /** Resolves once the tab has no save in flight. */
+    whenIdle(tabId: string): Promise<void>;
     isConsoleRootTab(tab: Tab): boolean;
 }
 
@@ -58,6 +61,14 @@ export function useConsoleFiles(options: UseConsoleFilesOptions): ConsoleFiles {
     const creating = useRef(new Set<string>());
     const reported = useRef(new Set<string>());
     const lastQueries = useRef(new Map<string, string>());
+    // Last console-root state seen per tab, so a tab that left `tabs` (connection
+    // switch) still gets its pending edit saved.
+    const snapshots = useRef(new Map<string, Tab>());
+    // What a save just wrote, until a render carries it into `tabs`: a save chained
+    // right behind another reads the tabs of the render before that one finished.
+    const synced = useRef(
+        new Map<string, {relativePath: string; content: string; version: string}>(),
+    );
 
     const report = useCallback((tabId: string, error: unknown) => {
         if (reported.current.has(tabId)) return;
@@ -68,14 +79,23 @@ export function useConsoleFiles(options: UseConsoleFilesOptions): ConsoleFiles {
     const saveTab = useCallback(
         async (tabId: string): Promise<AutosaveOutcome> => {
             const {client, tabs, rootFolderId, updateTab, onConflict} = optionsRef.current;
-            const tab = tabs.find((t) => t.id === tabId);
-            const link = tab?.sourceFileLink;
-            if (!tab || !link || !isConsoleRootTab(tab, rootFolderId) || !tab.sourceFileDirty) {
+            const tab = tabs.find((t) => t.id === tabId) ?? snapshots.current.get(tabId);
+            const tabLink = tab?.sourceFileLink;
+            if (!tab || !tabLink || !isConsoleRootTab(tab, rootFolderId) || !tab.sourceFileDirty) {
                 return 'saved';
             }
+            const last = synced.current.get(tabId);
+            const fresh = last?.relativePath === tabLink.relativePath ? last : undefined;
+            if (fresh?.content === tab.query) return 'saved';
+            const link = fresh ? {...tabLink, version: fresh.version} : tabLink;
             const content = tab.query;
             try {
                 const saved = await writeLinkedSqlFile(client, link, content);
+                synced.current.set(tabId, {
+                    relativePath: link.relativePath,
+                    content,
+                    version: saved.version,
+                });
                 updateTab(tabId, (current) =>
                     savedLinkedFileTab(
                         current.sourceFileLink ?? link,
@@ -84,6 +104,9 @@ export function useConsoleFiles(options: UseConsoleFilesOptions): ConsoleFiles {
                         current.query,
                     ),
                 );
+                if (!optionsRef.current.tabs.some((t) => t.id === tabId)) {
+                    snapshots.current.delete(tabId);
+                }
                 reported.current.delete(tabId);
                 return 'saved';
             } catch (error) {
@@ -166,6 +189,10 @@ export function useConsoleFiles(options: UseConsoleFilesOptions): ConsoleFiles {
                 continue;
             }
             if (!isConsoleRootTab(tab, rootFolderId)) continue;
+            snapshots.current.set(tab.id, tab);
+            if (synced.current.get(tab.id)?.version === tab.sourceFileLink?.version) {
+                synced.current.delete(tab.id);
+            }
             // A moved file (rename) counts as a change, so pending edits follow it.
             const seen = `${tab.sourceFileLink?.relativePath}\n${tab.query}`;
             const changed = lastQueries.current.get(tab.id) !== seen;
@@ -186,12 +213,14 @@ export function useConsoleFiles(options: UseConsoleFilesOptions): ConsoleFiles {
     useEffect(() => {
         if (!rootFolderId) return;
         const seenQueries = lastQueries.current;
+        const seenSnapshots = snapshots.current;
         const onBlur = () => void saver.flushAll();
         window.addEventListener('blur', onBlur);
         return () => {
             window.removeEventListener('blur', onBlur);
             saver.dispose();
             seenQueries.clear();
+            seenSnapshots.clear();
         };
     }, [rootFolderId, saver]);
 
@@ -213,7 +242,15 @@ export function useConsoleFiles(options: UseConsoleFilesOptions): ConsoleFiles {
                 return results.every(Boolean);
             },
             pause: (tabId) => saver.pause(tabId),
-            resume: (tabId) => saver.resume(tabId),
+            resume(tabId) {
+                saver.resume(tabId);
+                // Edits made while paused would otherwise wait for the next keystroke.
+                const {tabs: current, rootFolderId: root} = optionsRef.current;
+                const tab = current.find((t) => t.id === tabId) ?? snapshots.current.get(tabId);
+                if (tab && isConsoleRootTab(tab, root) && tab.sourceFileDirty)
+                    saver.schedule(tabId);
+            },
+            whenIdle: (tabId) => saver.idle(tabId),
             isConsoleRootTab: (tab) => isConsoleRootTab(tab, optionsRef.current.rootFolderId),
         }),
         [saver],

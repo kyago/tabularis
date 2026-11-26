@@ -664,7 +664,7 @@ export const ExplorerSidebar = ({
                 addTab({
                     ...createLinkedFileTab(folderId, relativePath, file),
                     // Console-folder tabs are named like consoles; renaming them renames the file.
-                    ...(folderId === settings.consoleRootFolderId
+                    ...(folderId === (settings.consoleRootFolderId || undefined)
                         ? {title: titleFromSqlPath(relativePath)}
                         : {}),
                 });

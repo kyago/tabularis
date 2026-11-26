@@ -49,7 +49,8 @@ export function LinkedFoldersSection({openFiles, onOpenFile}: LinkedFoldersSecti
     const {showAlert} = useAlert();
     const {settings, updateSetting} = useSettings();
     const {activeConnectionId} = useDatabase();
-    const consoleRootId = settings.consoleRootFolderId;
+    // "" means off: the config merge cannot store a cleared (undefined) value.
+    const consoleRootId = settings.consoleRootFolderId || undefined;
     const canLink = platform.supports('linkLocalFolders');
     const unavailableReason = platform.negotiation.capabilities.linkLocalFolders;
 
@@ -162,7 +163,7 @@ export function LinkedFoldersSection({openFiles, onOpenFile}: LinkedFoldersSecti
     const unlinkFolder = async (folder: LinkedFolderStatus) => {
         try {
             await client.call('unlink_local_folder', {id: folder.id});
-            if (folder.id === consoleRootId) await updateSetting('consoleRootFolderId', undefined);
+            if (folder.id === consoleRootId) await updateSetting('consoleRootFolderId', '');
             setExpanded((current) => {
                 const next = new Set(current);
                 for (const key of current) if (key.startsWith(`${folder.id}:`)) next.delete(key);
@@ -382,9 +383,7 @@ export function LinkedFoldersSection({openFiles, onOpenFile}: LinkedFoldersSecti
                                     onClick={() =>
                                         void updateSetting(
                                             'consoleRootFolderId',
-                                            row.folderId === consoleRootId
-                                                ? undefined
-                                                : row.folderId,
+                                            row.folderId === consoleRootId ? '' : row.folderId,
                                         )
                                     }
                                 >

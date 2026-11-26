@@ -494,7 +494,8 @@ export const Editor = ({commandScopeId}: EditorProps) => {
         setLinkedConflicts((queue) => queue.filter((c) => c.tabId !== tabId));
     }, []);
 
-    const consoleRootFolderId = settings.consoleRootFolderId;
+    // "" means off (see `Settings.consoleRootFolderId`).
+    const consoleRootFolderId = settings.consoleRootFolderId || undefined;
     const consoleFiles = useConsoleFiles({
         client,
         tabs,
@@ -539,26 +540,31 @@ export const Editor = ({commandScopeId}: EditorProps) => {
             // No autosave to the old path while the file moves; the new path reschedules it.
             consoleFiles.pause(tabId);
             updateTab(tabId, {title: titleFromSqlPath(to)});
-            renameLinkedSqlFile(client, link.folderId, link.relativePath, to)
-                .then((saved) => {
+            void (async () => {
+                try {
+                    // A write still in flight would land on the old path once it moved.
+                    await consoleFiles.whenIdle(tabId);
+                    const saved = await renameLinkedSqlFile(
+                        client,
+                        link.folderId,
+                        link.relativePath,
+                        to,
+                    );
                     consoleFiles.resume(tabId);
                     updateTab(tabId, (current) => ({
                         sourceFilePath: saved.path,
                         sourceFileLink: {...(current.sourceFileLink ?? link), relativePath: to},
                     }));
-                })
-                .catch((error) => {
+                } catch (error) {
                     consoleFiles.resume(tabId);
                     updateTab(tabId, {title: tab.title});
                     const key = getLinkedFolderErrorKey(error);
                     showAlert(
                         `${t('consoleFiles.renameFailed')}: ${key ? t(key) : String(error)}`,
-                        {
-                            title: t('common.error'),
-                            kind: 'error',
-                        },
+                        {title: t('common.error'), kind: 'error'},
                     );
-                });
+                }
+            })();
             return;
         }
         updateTab(tabId, {title});

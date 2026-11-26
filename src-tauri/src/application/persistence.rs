@@ -313,6 +313,8 @@ fn merge_config(existing: &mut AppConfig, update: AppConfig) {
         tab_layout,
         row_editor_follow_selection,
         group_sidebar_connections_by_folder,
+        console_root_folder_id,
+        console_folder_names,
         sticky_column_headers,
         default_sort_direction,
         plugin_shutdown_grace_seconds,

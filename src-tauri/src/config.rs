@@ -296,7 +296,8 @@ pub struct AppConfig {
     pub column_masking_overrides: Option<HashMap<String, ColumnMaskingOverride>>,
 
     // ----- Console files -----
-    /// Linked folder whose per-connection subfolders back the query consoles.
+    /// Linked folder whose per-connection subfolders back the query consoles; `""` = off
+    /// (the config merge cannot clear a field back to `None`).
     pub console_root_folder_id: Option<String>,
     /// Console subfolder name per connection id, fixed the first time it is needed.
     pub console_folder_names: Option<HashMap<String, String>>,

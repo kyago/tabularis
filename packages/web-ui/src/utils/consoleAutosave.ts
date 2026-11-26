@@ -46,6 +46,11 @@ export class ConsoleAutosaver {
         await Promise.all(pending.map(([tabId]) => this.flush(tabId)));
     }
 
+    /** Resolves once every save chained for the tab has settled. */
+    async idle(tabId: string): Promise<void> {
+        await this.tabs.get(tabId)?.tail;
+    }
+
     pause(tabId: string): void {
         const state = this.state(tabId);
         this.clearTimer(state);

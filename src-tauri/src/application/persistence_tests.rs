@@ -423,6 +423,31 @@ fn config_merge_keeps_plugin_timeouts_and_query_notifications() {
 }
 
 #[test]
+fn config_merge_keeps_console_folder_settings_and_their_cleared_state() {
+    let mut config = AppConfig::default();
+    let names = std::collections::HashMap::from([("c1".to_string(), "Santa BO".to_string())]);
+    merge_config(
+        &mut config,
+        AppConfig {
+            console_root_folder_id: Some("f1".to_string()),
+            console_folder_names: Some(names.clone()),
+            ..Default::default()
+        },
+    );
+    assert_eq!(config.console_root_folder_id.as_deref(), Some("f1"));
+    assert_eq!(config.console_folder_names, Some(names));
+    // The frontend clears the root with "", which must survive the merge.
+    merge_config(
+        &mut config,
+        AppConfig {
+            console_root_folder_id: Some(String::new()),
+            ..Default::default()
+        },
+    );
+    assert_eq!(config.console_root_folder_id.as_deref(), Some(""));
+}
+
+#[test]
 fn saves_all_grid_preferences_and_preserves_them_on_partial_updates() {
     let temp = tempfile::tempdir().unwrap();
     let runtime = runtime(temp.path());

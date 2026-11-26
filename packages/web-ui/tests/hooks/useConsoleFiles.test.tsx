@@ -221,6 +221,89 @@ describe('useConsoleFiles', () => {
         ]);
     });
 
+    it('does not re-send a stale version when a flush follows an in-flight save', async () => {
+        let finish!: (value: unknown) => void;
+        const write = vi
+            .fn()
+            .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+            .mockImplementation(() => saved('/r/Santa BO/x.sql', 'v3'));
+        const t = setup([linkedTab()], {write_linked_sql_file: write});
+        await t.tick(1000);
+        let flushed: Promise<boolean> | undefined;
+        act(() => {
+            flushed = t.hook.result.current.files.flushBeforeClose(['t1']);
+        });
+        // Outside act, like the app: the chained save runs before React re-renders.
+        finish({path: '/r/Santa BO/x.sql', version: 'v2'});
+        await flushed;
+        await t.tick();
+        expect(t.calls('write_linked_sql_file')).toHaveLength(1);
+    });
+
+    it('sends the version of an in-flight save to the save chained after it', async () => {
+        let finish!: (value: unknown) => void;
+        const write = vi
+            .fn()
+            .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+            .mockImplementation(() => saved('/r/Santa BO/x.sql', 'v3'));
+        const t = setup([linkedTab()], {write_linked_sql_file: write});
+        await t.tick(1000);
+        await t.type('abc');
+        let flushed: Promise<boolean> | undefined;
+        act(() => {
+            flushed = t.hook.result.current.files.flushBeforeClose(['t1']);
+        });
+        // Outside act, like the app: the chained save runs before React re-renders.
+        finish({path: '/r/Santa BO/x.sql', version: 'v2'});
+        await flushed;
+        await t.tick();
+        expect(
+            t.calls('write_linked_sql_file').map((args) => [args.content, args.expectedVersion]),
+        ).toEqual([
+            ['ab', 'v1'],
+            ['abc', 'v2'],
+        ]);
+    });
+
+    it('saves a pending edit of a tab that left the list', async () => {
+        const t = setup([linkedTab()], {
+            write_linked_sql_file: () => saved('/r/Santa BO/x.sql'),
+        });
+        // Switching connection removes the tab from this editor's list before the debounce.
+        await act(async () => t.hook.result.current.setTabs([]));
+        await t.tick(1000);
+        expect(t.calls('write_linked_sql_file').map((args) => args.content)).toEqual(['ab']);
+    });
+
+    it('resume reschedules a dirty tab', async () => {
+        const t = setup([linkedTab()], {
+            write_linked_sql_file: () => saved('/r/Santa BO/x.sql'),
+        });
+        act(() => t.hook.result.current.files.pause('t1'));
+        await t.tick(5000);
+        expect(t.calls('write_linked_sql_file')).toHaveLength(0);
+        act(() => t.hook.result.current.files.resume('t1'));
+        await t.tick(1000);
+        expect(t.calls('write_linked_sql_file')).toHaveLength(1);
+    });
+
+    it('whenIdle waits for an in-flight save', async () => {
+        let finish!: (value: unknown) => void;
+        const t = setup([linkedTab()], {
+            write_linked_sql_file: () => new Promise((resolve) => (finish = resolve)),
+        });
+        await t.tick(1000);
+        let idle = false;
+        act(() => {
+            void t.hook.result.current.files.whenIdle('t1').then(() => (idle = true));
+        });
+        await t.tick();
+        expect(idle).toBe(false);
+        await act(async () => finish({path: '/r/Santa BO/x.sql', version: 'v2'}));
+        await t.tick();
+        expect(idle).toBe(true);
+    });
+
     it('reports a conflict and stops autosaving that tab', async () => {
         const t = setup([linkedTab()], {
             write_linked_sql_file: () => Promise.reject(new Error('linked_file_conflict_modified')),
