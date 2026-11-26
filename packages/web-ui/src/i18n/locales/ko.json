@@ -140,6 +140,7 @@
     "tab": "SQL 파일",
     "chooseTitle": "SQL 스크립트 폴더 선택",
     "link": "폴더 연결",
+    "useAsConsoleFolder": "콘솔 폴더로 사용",
     "refresh": "SQL 파일 새로고침",
     "empty": "폴더를 연결하여 SQL 스크립트를 탐색하세요.",
     "needsConnection": "SQL 파일을 열기 전에 데이터베이스에 연결하세요.",

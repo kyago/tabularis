@@ -11,11 +11,14 @@ import {
     GitBranch,
     Loader2,
     RefreshCw,
+    Terminal,
     X,
 } from 'lucide-react';
 import {usePlatformCapabilities} from '@/hooks/usePlatformCapabilities';
 import {useTabularisClient} from '@/hooks/useTabularisClient';
 import {useAlert} from '@/hooks/useAlert';
+import {useDatabase} from '@/hooks/useDatabase';
+import {useSettings} from '@/hooks/useSettings';
 import {choosePlatformServerPath} from '@/platform/dialogs';
 import {toErrorMessage} from '@/utils/errors';
 import {
@@ -44,6 +47,9 @@ export function LinkedFoldersSection({openFiles, onOpenFile}: LinkedFoldersSecti
     const client = useTabularisClient();
     const platform = usePlatformCapabilities();
     const {showAlert} = useAlert();
+    const {settings, updateSetting} = useSettings();
+    const {activeConnectionId} = useDatabase();
+    const consoleRootId = settings.consoleRootFolderId;
     const canLink = platform.supports('linkLocalFolders');
     const unavailableReason = platform.negotiation.capabilities.linkLocalFolders;
 
@@ -156,6 +162,7 @@ export function LinkedFoldersSection({openFiles, onOpenFile}: LinkedFoldersSecti
     const unlinkFolder = async (folder: LinkedFolderStatus) => {
         try {
             await client.call('unlink_local_folder', {id: folder.id});
+            if (folder.id === consoleRootId) await updateSetting('consoleRootFolderId', undefined);
             setExpanded((current) => {
                 const next = new Set(current);
                 for (const key of current) if (key.startsWith(`${folder.id}:`)) next.delete(key);
@@ -169,6 +176,34 @@ export function LinkedFoldersSection({openFiles, onOpenFile}: LinkedFoldersSecti
             });
         }
     };
+
+    // Show the active data source's console folder: expand the root once, then its
+    // subfolder once the root listing shows it exists. The user can collapse both.
+    const consoleFolder =
+        consoleRootId && activeConnectionId
+            ? settings.consoleFolderNames?.[activeConnectionId]
+            : undefined;
+    const rootListing = consoleRootId ? listings[linkedDirectoryKey(consoleRootId, '')] : undefined;
+    const autoExpanded = useRef(new Set<string>());
+    useEffect(() => {
+        if (!consoleRootId || !folders.some((f) => f.id === consoleRootId && f.available)) return;
+        const targets = [linkedDirectoryKey(consoleRootId, '')];
+        if (
+            consoleFolder &&
+            rootListing?.status === 'ready' &&
+            rootListing.entries.some((e) => e.kind === 'directory' && e.name === consoleFolder)
+        ) {
+            targets.push(linkedDirectoryKey(consoleRootId, consoleFolder));
+        }
+        for (const key of targets) {
+            if (autoExpanded.current.has(key)) continue;
+            autoExpanded.current.add(key);
+            if (expanded.has(key)) continue;
+            setExpanded((current) => new Set(current).add(key));
+            setListings((current) => ({...current, [key]: {status: 'loading'}}));
+            void loadDirectory(consoleRootId, key.slice(consoleRootId.length + 1));
+        }
+    }, [consoleRootId, consoleFolder, folders, rootListing, expanded, loadDirectory]);
 
     const rows = useMemo(
         () => flattenLinkedTree(folders, expanded, listings),
@@ -337,6 +372,25 @@ export function LinkedFoldersSection({openFiles, onOpenFile}: LinkedFoldersSecti
                                     </span>
                                 )}
                             </button>
+                            {isRoot && !unavailable && (
+                                <button
+                                    type="button"
+                                    className={`${iconButtonClassName} ${row.folderId === consoleRootId ? 'text-accent' : ''}`}
+                                    aria-pressed={row.folderId === consoleRootId}
+                                    aria-label={t('linkedFolders.useAsConsoleFolder')}
+                                    title={t('linkedFolders.useAsConsoleFolder')}
+                                    onClick={() =>
+                                        void updateSetting(
+                                            'consoleRootFolderId',
+                                            row.folderId === consoleRootId
+                                                ? undefined
+                                                : row.folderId,
+                                        )
+                                    }
+                                >
+                                    <Terminal size={12} aria-hidden="true" />
+                                </button>
+                            )}
                             {isRoot && !unavailable && (
                                 <button
                                     type="button"
