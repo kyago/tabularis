@@ -65,7 +65,7 @@ import {getSavedQueryExportFileName} from '@/utils/sqlFile';
 import {formatSavedQueriesAsSql} from '@/utils/savedQueryExport';
 import {useEscapeKey} from '@/hooks/useEscapeKey';
 import {useSettings} from '@/hooks/useSettings';
-import {titleFromSqlPath} from '@/utils/consoleFiles';
+import {consoleFileOwner, titleFromSqlPath} from '@/utils/consoleFiles';
 import {useDatabase} from '@/hooks/useDatabase';
 import {useEditor} from '@/hooks/useEditor';
 import {useSavedQueries} from '@/hooks/useSavedQueries';
@@ -254,9 +254,12 @@ export const ExplorerSidebar = ({
         connectionDataMap,
         connections,
         connect,
+        openConnectionIds,
+        switchConnection,
     } = useDatabase();
     const {allDrivers} = useDrivers();
-    const {tabs, openNotebook, updateTab, closeTab, addTab, setActiveTabId} = useEditor();
+    const {tabs, openNotebook, openFileTab, updateTab, closeTab, addTab, setActiveTabId} =
+        useEditor();
 
     // Opens (or focuses) the users & privileges tab of the active connection.
     const openUserManagement = () => {
@@ -651,23 +654,39 @@ export const ExplorerSidebar = ({
     // A linked file already open (same canonical path) is focused, never re-read
     // over its tab, so unsaved edits survive a second click.
     const handleOpenLinkedFile = async (folderId: string, relativePath: string) => {
-        if (!activeConnectionId) {
+        const consoleRootId = settings.consoleRootFolderId || undefined;
+        // A file in a data source's console folder opens on that data source's connection.
+        const owner = consoleFileOwner(
+            folderId,
+            relativePath,
+            consoleRootId,
+            settings.consoleFolderNames,
+        );
+        const target =
+            owner && connections.some((c) => c.id === owner) ? owner : activeConnectionId;
+        if (!target) {
             showAlert(t('linkedFolders.needsConnection'), {kind: 'info'});
             return;
         }
         try {
             const file = await readLinkedSqlFile(client, folderId, relativePath);
+            const tab = {
+                ...createLinkedFileTab(folderId, relativePath, file),
+                // Console-folder tabs are named like consoles; renaming them renames the file.
+                ...(folderId === consoleRootId ? {title: titleFromSqlPath(relativePath)} : {}),
+            };
+            if (target !== activeConnectionId) {
+                openFileTab(target, tab);
+                if (openConnectionIds.includes(target)) switchConnection(target);
+                else await connect(target);
+                navigate('/editor');
+                return;
+            }
             const existing = findOpenLinkedFileTab(tabs, file.path);
             if (existing) {
                 setActiveTabId(existing.id);
             } else {
-                addTab({
-                    ...createLinkedFileTab(folderId, relativePath, file),
-                    // Console-folder tabs are named like consoles; renaming them renames the file.
-                    ...(folderId === (settings.consoleRootFolderId || undefined)
-                        ? {title: titleFromSqlPath(relativePath)}
-                        : {}),
-                });
+                addTab(tab);
             }
             navigate('/editor');
         } catch (error) {

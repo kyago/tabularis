@@ -448,6 +448,35 @@ export const EditorProvider = ({children}: {children: ReactNode}) => {
         resolvePendingTab();
     }, [resolvePendingTab]);
 
+    // A SQL file that belongs to another connection's console folder: opened
+    // there once that connection is active and its tabs are in memory (loading
+    // always leaves at least one tab), so the loaded tabs cannot replace it.
+    const pendingFileRef = useRef<{connectionId: string; tab: Partial<Tab>} | null>(null);
+    const resolvePendingFile = useCallback(() => {
+        const pending = pendingFileRef.current;
+        if (!pending || isLoading || pending.connectionId !== activeConnectionId) return;
+        if (!tabs.some((t) => t.connectionId === pending.connectionId)) return;
+        pendingFileRef.current = null;
+        const existing = tabs.find(
+            (t) =>
+                t.connectionId === pending.connectionId &&
+                !!t.sourceFilePath &&
+                t.sourceFilePath === pending.tab.sourceFilePath,
+        );
+        if (existing) setActiveTabId(existing.id);
+        else addTab(pending.tab);
+    }, [isLoading, activeConnectionId, tabs, addTab, setActiveTabId]);
+    const openFileTab = useCallback(
+        (connectionId: string, tab: Partial<Tab>) => {
+            pendingFileRef.current = {connectionId, tab};
+            resolvePendingFile();
+        },
+        [resolvePendingFile],
+    );
+    useEffect(() => {
+        resolvePendingFile();
+    }, [resolvePendingFile]);
+
     // Record tabs closed by the close actions below on their connection's
     // reopen stack. Runs outside the setTabs updater so React strict mode's
     // double invocation cannot push an entry twice.
@@ -683,6 +712,7 @@ export const EditorProvider = ({children}: {children: ReactNode}) => {
             addTab,
             openNotebook,
             openTab,
+            openFileTab,
             closeTab,
             updateTab,
             reorderTab,
@@ -706,6 +736,7 @@ export const EditorProvider = ({children}: {children: ReactNode}) => {
             addTab,
             openNotebook,
             openTab,
+            openFileTab,
             closeTab,
             updateTab,
             reorderTab,

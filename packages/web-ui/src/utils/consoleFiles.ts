@@ -48,3 +48,16 @@ export function isConsoleRootTab(
 ): boolean {
     return rootId !== undefined && tab.sourceFileLink?.folderId === rootId;
 }
+
+/** The connection whose console folder holds a file, if the file is in one. */
+export function consoleFileOwner(
+    folderId: string,
+    relativePath: string,
+    rootId: string | undefined,
+    folderNames: Readonly<Record<string, string>> | undefined,
+): string | undefined {
+    const slash = relativePath.indexOf('/');
+    if (!rootId || folderId !== rootId || slash === -1) return undefined;
+    const folder = relativePath.slice(0, slash);
+    return Object.entries(folderNames ?? {}).find(([, name]) => name === folder)?.[0];
+}

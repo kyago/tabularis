@@ -140,6 +140,62 @@ describe('EditorProvider', () => {
         expect(result.current.tabs.map((tab) => tab.id)).toEqual(['first', 'second']);
     });
 
+    it('opens a file tab once its connection is active and its tabs are loaded', async () => {
+        (invoke as ReturnType<typeof vi.fn>).mockImplementation((command: string) =>
+            Promise.resolve(
+                command === 'load_editor_preferences'
+                    ? {
+                          tabs: [
+                              {
+                                  id: 'first',
+                                  title: 'Console',
+                                  type: 'console',
+                                  query: '',
+                                  connectionId: 'conn-1',
+                              },
+                          ],
+                          active_tab_id: 'first',
+                      }
+                    : null,
+            ),
+        );
+        const {result} = renderHook(() => useEditor(), {wrapper: createWrapper('conn-1')});
+        const file = {
+            type: 'console' as const,
+            title: 'daily',
+            query: 'select 1',
+            sourceFilePath: '/sql/A/daily.sql',
+        };
+
+        // Asked before the connection's tabs are in: the loaded tabs must not replace it.
+        act(() => result.current.openFileTab('conn-1', file));
+        await waitFor(() =>
+            expect(result.current.tabs.map((t) => t.title)).toEqual(['Console', 'daily']),
+        );
+        const opened = result.current.tabs.find((t) => t.title === 'daily')!;
+        expect(result.current.activeTabId).toBe(opened.id);
+
+        // Opening the same file again focuses the existing tab.
+        act(() => result.current.setActiveTabId('first'));
+        act(() => result.current.openFileTab('conn-1', file));
+        await waitFor(() => expect(result.current.activeTabId).toBe(opened.id));
+        expect(result.current.tabs).toHaveLength(2);
+    });
+
+    it('waits with a file tab for another connection until it becomes active', async () => {
+        const {result} = renderHook(() => useEditor(), {wrapper: createWrapper('conn-1')});
+        await waitFor(() => expect(result.current.tabs).toHaveLength(1));
+        act(() =>
+            result.current.openFileTab('conn-2', {
+                type: 'console',
+                title: 'other',
+                sourceFilePath: '/sql/B/other.sql',
+            }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(result.current.tabs.map((t) => t.title)).not.toContain('other');
+    });
+
     it('should add a new console tab', () => {
         const wrapper = createWrapper('conn-1');
         const {result} = renderHook(() => useEditor(), {wrapper});

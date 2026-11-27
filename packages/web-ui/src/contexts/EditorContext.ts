@@ -29,6 +29,11 @@ export interface EditorContextType {
      * `openNotebook`, it waits until that connection is active and its tabs loaded.
      */
     openTab: (connectionId: string, tabId: string) => void;
+    /**
+     * Open (or focus, matched by `sourceFilePath`) a file tab on a connection that
+     * may not be active yet: it waits until that connection is active and loaded.
+     */
+    openFileTab: (connectionId: string, tab: Partial<Tab>) => void;
     closeTab: (id: string) => void;
     closeAllTabs: () => void;
     closeOtherTabs: (id: string) => void;

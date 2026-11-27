@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {
     consoleFileName,
+    consoleFileOwner,
     isConsoleRootTab,
     pickConsoleFolderName,
     renamedSqlPath,
@@ -53,5 +54,15 @@ describe('consoleFiles', () => {
         expect(isConsoleRootTab({sourceFileLink: link}, 'other')).toBe(false);
         expect(isConsoleRootTab({sourceFileLink: link}, undefined)).toBe(false);
         expect(isConsoleRootTab({}, 'r')).toBe(false);
+    });
+
+    it('finds the connection that owns a file in the console folder', () => {
+        const names = {c1: 'Santa BO', c2: 'Santa DWH'};
+        expect(consoleFileOwner('r', 'Santa DWH/report.sql', 'r', names)).toBe('c2');
+        expect(consoleFileOwner('r', 'Santa BO/a/b.sql', 'r', names)).toBe('c1');
+        expect(consoleFileOwner('r', 'loose.sql', 'r', names)).toBeUndefined();
+        expect(consoleFileOwner('r', 'Unknown/x.sql', 'r', names)).toBeUndefined();
+        expect(consoleFileOwner('other', 'Santa BO/x.sql', 'r', names)).toBeUndefined();
+        expect(consoleFileOwner('r', 'Santa BO/x.sql', undefined, names)).toBeUndefined();
     });
 });
