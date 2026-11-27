@@ -61,3 +61,36 @@ export function consoleFileOwner(
     const folder = relativePath.slice(0, slash);
     return Object.entries(folderNames ?? {}).find(([, name]) => name === folder)?.[0];
 }
+
+export interface OpenOnOwnerDeps {
+    /** The owner connection is already open in this window. */
+    isOpen: boolean;
+    /** A connection is active here, so the file can fall back to it. */
+    canOpenHere: boolean;
+    switchConnection: (connectionId: string) => void;
+    connect: (connectionId: string) => Promise<void>;
+    openFileTab: (connectionId: string) => void;
+    openHere: () => void;
+    onConnectFailed: (error: unknown, openedHere: boolean) => void;
+}
+
+/**
+ * Opens a console-folder file on the connection that owns it. When that
+ * connection cannot connect, the file still opens on the current connection;
+ * the editor refuses to run it there.
+ */
+export async function openOnOwnerConnection(ownerId: string, deps: OpenOnOwnerDeps): Promise<void> {
+    if (deps.isOpen) {
+        deps.switchConnection(ownerId);
+        deps.openFileTab(ownerId);
+        return;
+    }
+    try {
+        await deps.connect(ownerId);
+    } catch (error) {
+        if (deps.canOpenHere) deps.openHere();
+        deps.onConnectFailed(error, deps.canOpenHere);
+        return;
+    }
+    deps.openFileTab(ownerId);
+}

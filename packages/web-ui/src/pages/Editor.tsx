@@ -235,7 +235,7 @@ import {
 } from '@/utils/linkedFolders';
 import {LinkedFileConflictModal} from '@/components/modals/LinkedFileConflictModal';
 import {useConsoleFiles} from '@/hooks/useConsoleFiles';
-import {renamedSqlPath, titleFromSqlPath} from '@/utils/consoleFiles';
+import {consoleFileOwner, renamedSqlPath, titleFromSqlPath} from '@/utils/consoleFiles';
 import {useSecondaryWindows} from '@/hooks/useSecondaryWindows';
 import type {
     BatchStatementResult,
@@ -515,6 +515,33 @@ export const Editor = ({commandScopeId}: EditorProps) => {
             });
         },
     });
+
+    // A console-folder file opened outside its own connection (e.g. that one could
+    // not connect) stays editable, but never runs against the wrong database.
+    const blockOtherConnectionFile = useCallback(
+        (tab: Tab | undefined) => {
+            const link = tab?.sourceFileLink;
+            if (!link) return false;
+            const owner = consoleFileOwner(
+                link.folderId,
+                link.relativePath,
+                consoleRootFolderId,
+                settings.consoleFolderNames,
+            );
+            if (!owner || owner === activeConnectionId) return false;
+            const name = connections.find((c) => c.id === owner)?.name ?? owner;
+            showAlert(t('consoleFiles.otherConnection', {name}), {kind: 'warning'});
+            return true;
+        },
+        [
+            activeConnectionId,
+            connections,
+            consoleRootFolderId,
+            settings.consoleFolderNames,
+            showAlert,
+            t,
+        ],
+    );
 
     const startTabRename = useCallback(
         (tabId: string) => {
@@ -1558,6 +1585,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
             if (!activeConnectionId || !targetTabId) return;
 
             const originalTab = tabsRef.current.find((t) => t.id === targetTabId);
+            if (blockOtherConnectionFile(originalTab)) return;
             if (!originalTab || originalTab.type === 'plugin-workspace') return;
             const targetConnectionId = originalTab.connectionId;
             const schedule = getAutoRefreshSchedule(targetTabId);
@@ -1960,6 +1988,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
                 : execute();
         },
         [
+            blockOtherConnectionFile,
             client,
             clearEntryScrollTops,
             activeConnectionId,
@@ -1990,6 +2019,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
 
             const targetTab = tabsRef.current.find((t) => t.id === targetTabId);
             if (!targetTab || targetTab.type === 'plugin-workspace') return;
+            if (blockOtherConnectionFile(targetTab)) return;
 
             const mayRun = await guardQueryExecution(
                 queries.flatMap((q) => splitQueries(q, activeDialect)),
@@ -2218,6 +2248,7 @@ export const Editor = ({commandScopeId}: EditorProps) => {
             });
         },
         [
+            blockOtherConnectionFile,
             client,
             clearEntryScrollTops,
             activeConnectionId,

@@ -1,7 +1,8 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {
     consoleFileName,
     consoleFileOwner,
+    openOnOwnerConnection,
     isConsoleRootTab,
     pickConsoleFolderName,
     renamedSqlPath,
@@ -64,5 +65,52 @@ describe('consoleFiles', () => {
         expect(consoleFileOwner('r', 'Unknown/x.sql', 'r', names)).toBeUndefined();
         expect(consoleFileOwner('other', 'Santa BO/x.sql', 'r', names)).toBeUndefined();
         expect(consoleFileOwner('r', 'Santa BO/x.sql', undefined, names)).toBeUndefined();
+    });
+});
+
+describe('openOnOwnerConnection', () => {
+    const deps = (overrides: Partial<Parameters<typeof openOnOwnerConnection>[1]> = {}) => ({
+        isOpen: false,
+        canOpenHere: true,
+        switchConnection: vi.fn(),
+        connect: vi.fn().mockResolvedValue(undefined),
+        openFileTab: vi.fn(),
+        openHere: vi.fn(),
+        onConnectFailed: vi.fn(),
+        ...overrides,
+    });
+
+    it('switches to an open owner connection and opens the file there', async () => {
+        const d = deps({isOpen: true});
+        await openOnOwnerConnection('c2', d);
+        expect(d.switchConnection).toHaveBeenCalledWith('c2');
+        expect(d.openFileTab).toHaveBeenCalledWith('c2');
+        expect(d.connect).not.toHaveBeenCalled();
+        expect(d.openHere).not.toHaveBeenCalled();
+    });
+
+    it('connects a closed owner connection first', async () => {
+        const d = deps();
+        await openOnOwnerConnection('c2', d);
+        expect(d.connect).toHaveBeenCalledWith('c2');
+        expect(d.openFileTab).toHaveBeenCalledWith('c2');
+        expect(d.openHere).not.toHaveBeenCalled();
+    });
+
+    it('still opens the file on the current connection when the owner cannot connect', async () => {
+        const error = new Error('timeout');
+        const d = deps({connect: vi.fn().mockRejectedValue(error)});
+        await openOnOwnerConnection('c2', d);
+        expect(d.openFileTab).not.toHaveBeenCalled();
+        expect(d.openHere).toHaveBeenCalled();
+        expect(d.onConnectFailed).toHaveBeenCalledWith(error, true);
+    });
+
+    it('reports the failure when there is no connection to open it on', async () => {
+        const error = new Error('timeout');
+        const d = deps({canOpenHere: false, connect: vi.fn().mockRejectedValue(error)});
+        await openOnOwnerConnection('c2', d);
+        expect(d.openHere).not.toHaveBeenCalled();
+        expect(d.onConnectFailed).toHaveBeenCalledWith(error, false);
     });
 });

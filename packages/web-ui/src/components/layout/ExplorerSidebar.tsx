@@ -65,7 +65,7 @@ import {getSavedQueryExportFileName} from '@/utils/sqlFile';
 import {formatSavedQueriesAsSql} from '@/utils/savedQueryExport';
 import {useEscapeKey} from '@/hooks/useEscapeKey';
 import {useSettings} from '@/hooks/useSettings';
-import {consoleFileOwner, titleFromSqlPath} from '@/utils/consoleFiles';
+import {consoleFileOwner, openOnOwnerConnection, titleFromSqlPath} from '@/utils/consoleFiles';
 import {useDatabase} from '@/hooks/useDatabase';
 import {useEditor} from '@/hooks/useEditor';
 import {useSavedQueries} from '@/hooks/useSavedQueries';
@@ -675,19 +675,39 @@ export const ExplorerSidebar = ({
                 // Console-folder tabs are named like consoles; renaming them renames the file.
                 ...(folderId === consoleRootId ? {title: titleFromSqlPath(relativePath)} : {}),
             };
+            const openHere = () => {
+                const existing = findOpenLinkedFileTab(tabs, file.path);
+                if (existing) setActiveTabId(existing.id);
+                else addTab(tab);
+            };
             if (target !== activeConnectionId) {
-                openFileTab(target, tab);
-                if (openConnectionIds.includes(target)) switchConnection(target);
-                else await connect(target);
+                const ownerName = connections.find((c) => c.id === target)?.name ?? target;
+                await openOnOwnerConnection(target, {
+                    isOpen: openConnectionIds.includes(target),
+                    canOpenHere: !!activeConnectionId,
+                    switchConnection,
+                    connect: (id) => connect(id),
+                    openFileTab: (id) => openFileTab(id, tab),
+                    // The failed attempt hands the active connection back on a later
+                    // render, so wait for it instead of adding to whatever is active now.
+                    openHere: () => {
+                        if (activeConnectionId) openFileTab(activeConnectionId, tab);
+                    },
+                    onConnectFailed: (error, openedHere) =>
+                        showAlert(
+                            `${t(
+                                openedHere
+                                    ? 'consoleFiles.openedWithoutOwner'
+                                    : 'connections.failConnect',
+                                {name: ownerName},
+                            )}\n\n${String(error)}`,
+                            {kind: openedHere ? 'warning' : 'error'},
+                        ),
+                });
                 navigate('/editor');
                 return;
             }
-            const existing = findOpenLinkedFileTab(tabs, file.path);
-            if (existing) {
-                setActiveTabId(existing.id);
-            } else {
-                addTab(tab);
-            }
+            openHere();
             navigate('/editor');
         } catch (error) {
             const key = getLinkedFolderErrorKey(error);

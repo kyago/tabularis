@@ -168,7 +168,9 @@
   },
   "consoleFiles": {
     "saveFailed": "Couldn't save the console file",
-    "renameFailed": "Couldn't rename the console file"
+    "renameFailed": "Couldn't rename the console file",
+    "otherConnection": "This file belongs to the {{name}} connection. Open it from there to run it.",
+    "openedWithoutOwner": "Couldn't connect to {{name}}, so the file opened on the current connection. It won't run here."
   },
   "linkedFolders": {
     "tab": "SQL Files",

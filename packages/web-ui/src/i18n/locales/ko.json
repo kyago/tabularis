@@ -134,7 +134,9 @@
   },
   "consoleFiles": {
     "saveFailed": "콘솔 파일을 저장하지 못했습니다",
-    "renameFailed": "콘솔 파일 이름을 바꾸지 못했습니다"
+    "renameFailed": "콘솔 파일 이름을 바꾸지 못했습니다",
+    "otherConnection": "이 파일은 {{name}} 연결용입니다. 실행하려면 {{name}} 연결에서 여세요.",
+    "openedWithoutOwner": "{{name}}에 연결하지 못해 현재 연결에서 파일을 열었습니다. 이 연결에서는 실행되지 않습니다."
   },
   "linkedFolders": {
     "tab": "SQL 파일",

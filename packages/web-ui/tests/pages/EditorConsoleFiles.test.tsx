@@ -273,6 +273,32 @@ describe('Editor console files', () => {
         expect(screen.queryByText('daily')).toBeNull();
     });
 
+    it('refuses to run a console file that belongs to another connection', async () => {
+        mocks.settings.consoleFolderNames = {
+            'connection-1': 'Santa BO',
+            'connection-2': 'Santa DWH',
+        };
+        backend({});
+        render(
+            <Harness
+                initialTabs={[
+                    rootTab('t1', 'report', {
+                        sourceFileLink: {
+                            folderId: 'r',
+                            relativePath: 'Santa DWH/report.sql',
+                            version: 'v1',
+                        },
+                    }),
+                ]}
+            />,
+        );
+        fireEvent.click(screen.getByRole('button', {name: /^editor\.run/}));
+        await waitFor(() => expect(mocks.showAlert).toHaveBeenCalled());
+        expect(String(mocks.showAlert.mock.calls[0][0])).toContain('consoleFiles.otherConnection');
+        expect(calls('execute_query')).toHaveLength(0);
+        mocks.settings.consoleFolderNames = {'connection-1': 'Santa BO'};
+    });
+
     it('shows queued conflicts one after another', async () => {
         backend({
             write_linked_sql_file: conflict,
