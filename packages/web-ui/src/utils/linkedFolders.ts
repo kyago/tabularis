@@ -275,6 +275,34 @@ export function flattenLinkedTree(
 }
 
 /** Open linked files by `folderId:relativePath`, with whether they hold unsaved edits. */
+/**
+ * Expanded, loaded directories whose listing lacks an entry on the way to an
+ * open file (`folderId:relativePath` keys): a console file was just created or
+ * renamed there, so the listing is stale.
+ */
+export function findStaleLinkedDirectories(
+    openFileKeys: Iterable<string>,
+    expanded: ReadonlySet<string>,
+    listings: Readonly<Record<string, LinkedListingState>>,
+): string[] {
+    const stale = new Set<string>();
+    for (const key of openFileKeys) {
+        const separator = key.indexOf(':');
+        const folderId = key.slice(0, separator);
+        const segments = key.slice(separator + 1).split('/');
+        for (let depth = 0; depth < segments.length; depth++) {
+            const directory = linkedDirectoryKey(folderId, segments.slice(0, depth).join('/'));
+            const listing = listings[directory];
+            if (!expanded.has(directory) || listing?.status !== 'ready') break;
+            if (!listing.entries.some((entry) => entry.name === segments[depth])) {
+                stale.add(directory);
+                break;
+            }
+        }
+    }
+    return [...stale];
+}
+
 export function buildOpenLinkedFileIndex(
     tabs: readonly Pick<Tab, 'sourceFileLink' | 'sourceFileDirty'>[],
 ): Map<string, {dirty: boolean}> {

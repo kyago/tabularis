@@ -22,6 +22,7 @@ import {useSettings} from '@/hooks/useSettings';
 import {choosePlatformServerPath} from '@/platform/dialogs';
 import {toErrorMessage} from '@/utils/errors';
 import {
+    findStaleLinkedDirectories,
     flattenLinkedTree,
     getLinkedFolderErrorKey,
     linkedDirectoryKey,
@@ -205,6 +206,20 @@ export function LinkedFoldersSection({openFiles, onOpenFile}: LinkedFoldersSecti
             void loadDirectory(consoleRootId, key.slice(consoleRootId.length + 1));
         }
     }, [consoleRootId, consoleFolder, folders, rootListing, expanded, loadDirectory]);
+
+    // Console files are created and renamed outside this panel; re-list a folder
+    // once when an open file is missing from it (never again for the same miss,
+    // so a file deleted on disk while its tab is open cannot loop).
+    const relisted = useRef(new Set<string>());
+    useEffect(() => {
+        for (const key of findStaleLinkedDirectories(openFiles.keys(), expanded, listings)) {
+            const miss = `${key}|${[...openFiles.keys()].join('|')}`;
+            if (relisted.current.has(miss)) continue;
+            relisted.current.add(miss);
+            const separator = key.indexOf(':');
+            void loadDirectory(key.slice(0, separator), key.slice(separator + 1));
+        }
+    }, [openFiles, expanded, listings, loadDirectory]);
 
     const rows = useMemo(
         () => flattenLinkedTree(folders, expanded, listings),

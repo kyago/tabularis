@@ -95,6 +95,30 @@ describe('LinkedFoldersSection console folder', () => {
         expect(button).toHaveAttribute('aria-pressed', 'false');
     });
 
+    it('re-lists an expanded folder when a newly saved console file is missing from it', async () => {
+        mocks.settings = {consoleRootFolderId: 'r', consoleFolderNames: {c1: 'Other'}};
+        const {rerender} = renderSection();
+        await waitFor(() => expect(listedPaths()).toEqual(['']));
+        // A console was just saved as r:Other/Console.sql; the root listing predates it.
+        rerender(
+            <LinkedFoldersSection
+                openFiles={new Map([['r:Other/Console.sql', {dirty: false}]])}
+                onOpenFile={vi.fn()}
+            />,
+        );
+        await waitFor(() => expect(listedPaths()).toEqual(['', '']));
+        // Still missing after the re-list (fixture never lists "Other"): no endless reloads.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        rerender(
+            <LinkedFoldersSection
+                openFiles={new Map([['r:Other/Console.sql', {dirty: false}]])}
+                onOpenFile={vi.fn()}
+            />,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(listedPaths()).toEqual(['', '']);
+    });
+
     it('expands only the root while the data source has no folder yet', async () => {
         mocks.settings = {consoleRootFolderId: 'r', consoleFolderNames: {c1: 'Other'}};
         renderSection();

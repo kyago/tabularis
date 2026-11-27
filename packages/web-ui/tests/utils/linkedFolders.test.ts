@@ -4,6 +4,7 @@ import {
     createLinkedSqlFile,
     createLinkedFileTab,
     findOpenLinkedFileTab,
+    findStaleLinkedDirectories,
     flattenLinkedTree,
     getLinkedFileConflict,
     getLinkedFolderErrorCode,
@@ -255,5 +256,49 @@ describe('linkedFolders', () => {
             const keys = rows.map((r) => r.key);
             expect(new Set(keys).size).toBe(keys.length);
         });
+    });
+});
+
+describe('findStaleLinkedDirectories', () => {
+    const entry = (name: string, kind: 'file' | 'directory' = 'file'): LinkedEntry => ({
+        name,
+        relativePath: name,
+        kind,
+    });
+    const ready = (...entries: LinkedEntry[]): LinkedListingState => ({
+        status: 'ready',
+        entries,
+        truncated: false,
+    });
+
+    it('flags an expanded directory whose listing misses an open file', () => {
+        expect(
+            findStaleLinkedDirectories(['r:Santa BO/Console.sql'], new Set(['r:', 'r:Santa BO']), {
+                'r:': ready(entry('Santa BO', 'directory')),
+                'r:Santa BO': ready(),
+            }),
+        ).toEqual(['r:Santa BO']);
+    });
+
+    it('flags the root when a new data source folder is missing from it', () => {
+        expect(
+            findStaleLinkedDirectories(['r:Santa BO/Console.sql'], new Set(['r:']), {
+                'r:': ready(),
+            }),
+        ).toEqual(['r:']);
+    });
+
+    it('ignores collapsed, loading and up-to-date directories', () => {
+        expect(
+            findStaleLinkedDirectories(['r:a/x.sql'], new Set<string>(), {'r:': ready()}),
+        ).toEqual([]);
+        expect(
+            findStaleLinkedDirectories(['r:a/x.sql'], new Set(['r:']), {
+                'r:': {status: 'loading'},
+            }),
+        ).toEqual([]);
+        expect(
+            findStaleLinkedDirectories(['r:x.sql'], new Set(['r:']), {'r:': ready(entry('x.sql'))}),
+        ).toEqual([]);
     });
 });
