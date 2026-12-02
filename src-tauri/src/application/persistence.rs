@@ -311,6 +311,7 @@ fn merge_config(existing: &mut AppConfig, update: AppConfig) {
         column_masking_patterns,
         result_zebra_stripes,
         tab_layout,
+        connection_color_bar,
         row_editor_follow_selection,
         group_sidebar_connections_by_folder,
         console_root_folder_id,

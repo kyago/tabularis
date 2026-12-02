@@ -159,6 +159,8 @@
     "copied": "¡Copiado!",
     "showDetails": "Mostrar detalles",
     "hideDetails": "Ocultar detalles",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
     "beta": "Beta",
     "dismiss": "Cerrar"
   },
@@ -864,6 +866,11 @@
       "horizontal": "Horizontal",
       "vertical": "Vertical"
     },
+    "connectionColor": {
+      "title": "Color de la conexión",
+      "bottomBar": "Barra de color en la parte inferior",
+      "bottomBarDesc": "Muestra una barra gruesa con el color de la conexión en la parte inferior de la ventana para distinguir mejor las conexiones."
+    },
     "dataGrid": {
       "zebraStripes": "Fondo de filas alternas",
       "zebraStripesDesc": "Sombrea una fila de cada dos para seguir más fácilmente una fila en tablas anchas.",
@@ -1511,6 +1518,20 @@
     "passwordMissing": "Contraseña faltante. Por favor, ingrésala de nuevo.",
     "passwordPlaceholder": "Ingresa la contraseña",
     "usernamePlaceholder": "Ingresa el nombre de usuario",
+    "credentialProfile": "Perfil de credenciales",
+    "selectCredentialProfile": "Seleccionar perfil de credenciales",
+    "inlineCredentials": "Usar credenciales de la conexión",
+    "credentialProfilePasswordHint": "La contraseña está en el perfil compartido y no se muestra aquí.",
+    "manageCredentialProfiles": "Gestionar perfiles de credenciales",
+    "saveAsCredentialProfile": "Guardar como perfil…",
+    "saveAsCredentialProfileConfirm": "Crear perfil",
+    "saveAsCredentialProfileCancel": "Cancelar guardar como perfil",
+    "saveAsCredentialProfileNameLabel": "Nombre del perfil",
+    "saveAsCredentialProfilePending": "El perfil «{{name}}» se creará al guardar esta conexión.",
+    "saveAsProfileFailed": "No se pudo crear el perfil: {{error}}",
+    "saveAsProfileIamUnsupported": "No se admiten tokens IAM de AWS como perfil compartido.",
+    "missingCredentialProfile": "Perfil faltante ({{id}})",
+    "missingCredentialProfileHint": "El perfil seleccionado ya no existe. Elige otro perfil o usa credenciales de la conexión.",
     "filePath": "Ruta del Archivo",
     "folderPath": "Ruta de la Carpeta",
     "dbName": "Nombre de la Base de Datos",
@@ -1557,6 +1578,8 @@
     "save": "Guardar",
     "failSave": "Error al guardar la conexión",
     "selectSshConnection": "Seleccionar Conexión SSH",
+    "sshUserOverride": "Usuario SSH alternativo (opcional)",
+    "sshUserOverrideHint": "Déjalo vacío para usar el usuario predeterminado de la conexión SSH seleccionada.",
     "useSshConnection": "Usar Conexión SSH Existente",
     "createInlineSsh": "Configurar SSH en Línea",
     "manageSshConnections": "Gestionar Conexiones SSH",
@@ -1663,6 +1686,41 @@
       "hostRequired": "El host SSH es obligatorio",
       "userRequired": "El usuario SSH es obligatorio",
       "portInvalid": "El puerto SSH debe estar entre 1 y 65535"
+    }
+  },
+  "credentialProfiles": {
+    "title": "Perfiles de credenciales",
+    "createNew": "Crear perfil nuevo",
+    "noProfiles": "Aún no hay perfiles de credenciales compartidos",
+    "name": "Nombre del perfil",
+    "namePlaceholder": "Inicio de sesión de base de datos de producción",
+    "username": "Usuario de la base de datos",
+    "usernamePlaceholder": "app_user",
+    "usernameLabel": "Usuario: {{username}}",
+    "password": "Contraseña",
+    "passwordPlaceholder": "Introduce una contraseña",
+    "rotatePassword": "Nueva contraseña",
+    "rotatePasswordPlaceholder": "Introduce una nueva contraseña",
+    "rotatePasswordHint": "Déjalo vacío para conservar la contraseña actual en el llavero del sistema.",
+    "rotateReconnect": "Contraseña actualizada. Vuelve a conectar estas conexiones abiertas para usarla.",
+    "edit": "Editar",
+    "delete": "Eliminar",
+    "save": "Guardar",
+    "update": "Actualizar",
+    "cancel": "Cancelar",
+    "confirmDelete": "¿Seguro que quieres eliminar este perfil de credenciales?",
+    "failSave": "No se pudo guardar el perfil de credenciales: {{error}}",
+    "failDelete": "No se pudo eliminar el perfil de credenciales: {{error}}",
+    "deleteBlocked": "Este perfil aún lo usan {{count}} conexión(es): {{names}}",
+    "deleteBlockedCount": "Este perfil aún lo usan {{count}} conexión(es):",
+    "deleteBlockedHint": "Desvincula estas conexiones antes de eliminar el perfil.",
+    "deleteDependentsError": "No se pudo comprobar qué conexiones usan este perfil. Inténtalo de nuevo.",
+    "manageDesc": "Inicios de sesión de base de datos reutilizables para tus conexiones. Las contraseñas se guardan en el llavero del sistema y nunca se muestran aquí.",
+    "errors": {
+      "nameRequired": "El nombre del perfil es obligatorio",
+      "usernameRequired": "El usuario es obligatorio",
+      "passwordRequired": "La contraseña es obligatoria",
+      "nameExists": "Ya existe un perfil de credenciales con este nombre"
     }
   },
   "sshAskpass": {
@@ -2288,7 +2346,8 @@
           "number": "Número",
           "boolean": "Booleano",
           "date": "Fecha",
-          "select": "Lista"
+          "select": "Lista",
+          "unknown": "Desconocido"
         },
         "issues": {
           "invalidNumber": "Introduce un número como 42 o -0.5",
@@ -2298,7 +2357,8 @@
           "noOptions": "Añade al menos una opción",
           "required": "Se requiere un valor",
           "emptyNeedsNull": "Introduce un valor o marca NULL",
-          "cellReference": "Un valor con tipo no puede contener una referencia a una celda"
+          "cellReference": "Un valor con tipo no puede contener una referencia a una celda",
+          "unknownType": "Esta versión de Tabularis no conoce este tipo"
         },
         "errors": {
           "invalid": "El parámetro @{{name}} no se puede enviar: {{reason}}",
