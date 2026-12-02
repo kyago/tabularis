@@ -49,6 +49,7 @@ export function AiApprovalModal({approval, onApprove, onDeny, onClose}: AiApprov
     const [viewMode, setViewMode] = useState<ExplainViewMode>('graph');
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
     const [planExpanded, setPlanExpanded] = useState(false);
+    const [queryExpanded, setQueryExpanded] = useState(false);
     const planTitleId = useId();
 
     // Reset local state if a new pending arrives.
@@ -57,6 +58,7 @@ export function AiApprovalModal({approval, onApprove, onDeny, onClose}: AiApprov
         setEditing(false);
         setReason('');
         setPlanExpanded(false);
+        setQueryExpanded(false);
     }, [approval.id, approval.query]);
 
     // Close the expanded plan overlay with Escape without dismissing the parent modal.
@@ -118,7 +120,11 @@ export function AiApprovalModal({approval, onApprove, onDeny, onClose}: AiApprov
 
     return (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[120] backdrop-blur-sm">
-            <div className="bg-elevated border border-strong rounded-xl shadow-2xl w-[860px] max-w-[95vw] max-h-[92vh] overflow-hidden flex flex-col">
+            <div
+                className={`bg-elevated border border-strong rounded-xl shadow-2xl overflow-hidden flex flex-col ${
+                    queryExpanded ? 'w-[98vw] h-[96vh]' : 'w-[860px] max-w-[95vw] max-h-[92vh]'
+                }`}
+            >
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-default bg-base">
                     <div className="flex items-center gap-3 min-w-0">
@@ -169,23 +175,49 @@ export function AiApprovalModal({approval, onApprove, onDeny, onClose}: AiApprov
                 </div>
 
                 {/* Content */}
-                <div className="p-5 space-y-4 overflow-y-auto">
-                    <section>
+                <div
+                    className={`p-5 space-y-4 overflow-y-auto ${
+                        queryExpanded ? 'flex-1 min-h-0 flex flex-col' : ''
+                    }`}
+                >
+                    <section className={queryExpanded ? 'flex-1 min-h-0 flex flex-col' : ''}>
                         <div className="flex items-center justify-between mb-2">
                             <label className="text-xs uppercase font-bold text-muted">
                                 {t('aiApproval.query')}
                             </label>
-                            <button
-                                onClick={() => setEditing((v) => !v)}
-                                className="flex items-center gap-1 px-2 py-1 text-xs text-muted hover:text-primary hover:bg-surface-tertiary rounded transition-colors"
-                            >
-                                <Pencil size={11} />
-                                {editing ? t('aiApproval.lockQuery') : t('aiApproval.editQuery')}
-                            </button>
+                            <div className="flex items-center gap-1">
+                                <button
+                                    onClick={() => setQueryExpanded((v) => !v)}
+                                    aria-pressed={queryExpanded}
+                                    className="flex items-center gap-1 px-2 py-1 text-xs text-muted hover:text-primary hover:bg-surface-tertiary rounded transition-colors"
+                                >
+                                    {queryExpanded ? (
+                                        <Minimize2 size={11} />
+                                    ) : (
+                                        <Maximize2 size={11} />
+                                    )}
+                                    {queryExpanded
+                                        ? t('aiApproval.collapsePlan')
+                                        : t('aiApproval.expandPlan')}
+                                </button>
+                                <button
+                                    onClick={() => setEditing((v) => !v)}
+                                    className="flex items-center gap-1 px-2 py-1 text-xs text-muted hover:text-primary hover:bg-surface-tertiary rounded transition-colors"
+                                >
+                                    <Pencil size={11} />
+                                    {editing
+                                        ? t('aiApproval.lockQuery')
+                                        : t('aiApproval.editQuery')}
+                                </button>
+                            </div>
                         </div>
-                        <div className="rounded-lg overflow-hidden border border-default">
+                        <div
+                            className={`rounded-lg overflow-hidden border border-default ${
+                                queryExpanded ? 'flex-1 min-h-[180px]' : ''
+                            }`}
+                        >
                             <Editor
-                                height="180px"
+                                height={queryExpanded ? '100%' : '180px'}
                                 defaultLanguage="sql"
                                 theme={getMonacoThemeId(editorTheme.id)}
                                 value={editing ? editedQuery : approval.query}
