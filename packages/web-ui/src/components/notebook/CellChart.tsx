@@ -42,7 +42,6 @@ import {
     canRenderChart,
     getNumericColumns,
     getLabelColumns,
-    type ChartDataPoint,
 } from '@/utils/notebookChart';
 import {CompactSelect} from '@/components/notebook/CompactSelect';
 
@@ -76,21 +75,20 @@ function ChartTypeSelector({config, result, onConfigChange}: ChartTypeSelectorPr
     const labelCols = getLabelColumns(result);
 
     return (
-        <div className="flex items-center gap-3 px-3 py-1.5 bg-elevated border-b border-default flex-wrap">
+        <div className="notebook-config flex items-center gap-3 px-3 py-1.5 bg-elevated border-b border-default flex-wrap">
             <div className="flex items-center gap-1.5">
                 <span className="text-[10px] text-muted uppercase font-semibold">
                     {t('editor.notebook.chartType')}
                 </span>
                 <CompactSelect
+                    ariaLabel={t('editor.notebook.chartType')}
                     value={config.type}
-                    onChange={(e) => onConfigChange({...config, type: e.target.value as ChartType})}
-                >
-                    {CHART_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                            {CHART_TYPE_LABELS[type]}
-                        </option>
-                    ))}
-                </CompactSelect>
+                    options={CHART_TYPES.map((type) => ({
+                        value: type,
+                        label: CHART_TYPE_LABELS[type],
+                    }))}
+                    onChange={(type) => onConfigChange({...config, type: type as ChartType})}
+                />
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -98,15 +96,11 @@ function ChartTypeSelector({config, result, onConfigChange}: ChartTypeSelectorPr
                     {t('editor.notebook.chartLabel')}
                 </span>
                 <CompactSelect
+                    ariaLabel={t('editor.notebook.chartLabel')}
                     value={config.labelColumn}
-                    onChange={(e) => onConfigChange({...config, labelColumn: e.target.value})}
-                >
-                    {labelCols.map((col) => (
-                        <option key={col} value={col}>
-                            {col}
-                        </option>
-                    ))}
-                </CompactSelect>
+                    options={labelCols.map((col) => ({value: col, label: col}))}
+                    onChange={(labelColumn) => onConfigChange({...config, labelColumn})}
+                />
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -114,33 +108,30 @@ function ChartTypeSelector({config, result, onConfigChange}: ChartTypeSelectorPr
                     {t('editor.notebook.chartSeries')}
                 </span>
                 <CompactSelect
+                    ariaLabel={t('editor.notebook.chartSeries')}
                     value={config.seriesColumn ?? ''}
-                    onChange={(e) =>
-                        onConfigChange({...config, seriesColumn: e.target.value || undefined})
-                    }
-                >
-                    <option value="">—</option>
-                    {result.columns
-                        .filter((col) => col !== config.labelColumn)
-                        .map((col) => (
-                            <option key={col} value={col}>
-                                {col}
-                            </option>
-                        ))}
-                </CompactSelect>
+                    options={[
+                        {value: '', label: '—'},
+                        ...result.columns
+                            .filter((col) => col !== config.labelColumn)
+                            .map((col) => ({value: col, label: col})),
+                    ]}
+                    onChange={(col) => onConfigChange({...config, seriesColumn: col || undefined})}
+                />
             </div>
 
             <div className="flex items-center gap-1.5">
                 <span className="text-[10px] text-muted uppercase font-semibold">
                     {t('editor.notebook.chartValues')}
                 </span>
-                <div className="flex gap-1">
+                <div className="flex gap-1 min-w-0 max-w-full overflow-x-auto">
                     {numericCols.map((col) => {
                         const isSelected = config.valueColumns.includes(col);
                         return (
                             <button
                                 key={col}
                                 type="button"
+                                aria-pressed={isSelected}
                                 onClick={() => {
                                     const next = isSelected
                                         ? config.valueColumns.filter((c) => c !== col)
@@ -174,9 +165,12 @@ interface CellChartProps {
     readOnly?: boolean;
 }
 
+// Recharts reads string dataKeys, so the views take flat points (label + one field per series).
+type FlatPoint = {label: string; [key: string]: string | number};
+
 interface ChartViewProps {
     type: ChartType;
-    data: ChartDataPoint[];
+    data: FlatPoint[];
     keys: string[];
     palette: ChartPalette;
     animate: boolean;
@@ -470,7 +464,7 @@ export function CellChart({
     const needsTwo = config.type === 'scatter' && plotted.length < 2;
 
     return (
-        <div className="border-t border-default">
+        <div className="min-w-0 max-w-full overflow-x-auto border-t border-default">
             {!readOnly && onConfigChange && (
                 <ChartTypeSelector
                     config={config}
@@ -486,7 +480,7 @@ export function CellChart({
                 ) : (
                     <ChartView
                         type={config.type}
-                        data={data}
+                        data={data.map((p) => ({...p.series, label: p.category}))}
                         keys={plotted}
                         palette={palette}
                         animate={animate}

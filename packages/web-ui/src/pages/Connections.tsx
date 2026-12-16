@@ -23,7 +23,7 @@ import {
     FolderTree,
     ChevronDown,
     AppWindow,
-    ArrowLeftRight,
+    Link,
     Loader2,
 } from 'lucide-react';
 import {useDatabase} from '@/hooks/useDatabase';
@@ -32,6 +32,11 @@ import clsx from 'clsx';
 import {ContextMenu} from '@/components/ui/ContextMenu';
 import type {SavedConnection} from '@/contexts/DatabaseContext';
 import {flattenGroupTree} from '@/utils/groupTree';
+import {
+    buildConnectionUrl,
+    CONNECTION_URL_TUNNEL_NAMES,
+    type ConnectionUrlTunnel,
+} from '@/utils/connectionUrl';
 import {toErrorMessage} from '@/utils/errors';
 import {
     connectionOrderAfterMove,
@@ -40,7 +45,6 @@ import {
     groupDropZone,
     type ConnectionDropPosition,
     type GroupDropPosition,
-    migrationDirectionForDriver,
 } from '@/utils/connections';
 import {fuzzyFilter} from '@/utils/fuzzy';
 import {useOpenConnectionInNewWindow} from '@/hooks/useOpenConnectionInNewWindow';
@@ -51,21 +55,16 @@ import {GroupHeader} from '@/components/connections/GroupHeader';
 import {ConnectionCard} from '@/components/connections/ConnectionCard';
 import {ConnectionListItem} from '@/components/connections/ConnectionListItem';
 import {ConnectionErrorBanner} from '@/components/ConnectionErrorBanner';
-import {PostgresPluginMigrationBanner} from '@/components/banners/PostgresPluginMigrationBanner';
 import {BetaBadge} from '@/components/ui/BetaBadge';
 import {useCreateSqliteDatabase} from '@/hooks/useCreateSqliteDatabase';
 import {useTabularisClient} from '@/hooks/useTabularisClient';
 import {usePlatformCapabilities} from '@/hooks/usePlatformCapabilities';
+import {useToast} from '@/hooks/useToast';
 import {saveGeneratedFile} from '@/utils/connectionFiles';
 import {requestOpenDataFiles} from '@/utils/dataFiles';
 import {buildEditorRoute, type ConnectionsRouteState} from '@/routing';
-import {useBuiltinPostgresMigration} from '@/hooks/useBuiltinDriverMigration';
-import {useConnectionCatalogue} from '@/hooks/useConnectionCatalogue';
-import {useToast} from '@/hooks/useToast';
-import {useMigrationOutcomeToast} from '@/hooks/useMigrationOutcomeToast';
 import {useRestoreLastSession} from '@/hooks/useRestoreLastSession';
 import {useEscapeKey} from '@/hooks/useEscapeKey';
-import {resolvePluginRepoUrl} from '@/utils/pluginIssueReport';
 
 const NewConnectionModal = lazy(() =>
     import('../components/modals/NewConnectionModal').then((m) => ({
@@ -77,16 +76,12 @@ const ImportFromAppModal = lazy(() =>
         default: m.ImportFromAppModal,
     })),
 );
-const MigrationChecklistModal = lazy(() =>
-    import('../components/modals/MigrationChecklistModal').then((m) => ({
-        default: m.MigrationChecklistModal,
-    })),
-);
 
 export const Connections = () => {
     const {t} = useTranslation();
     const client = useTabularisClient();
     const platform = usePlatformCapabilities();
+    const {showToast} = useToast();
     const caps = useConnectionCapabilities();
     // Bulk selection only exists to export, move or delete.
     const canSelect = caps.canExport || caps.canEditOrganization || caps.canDelete;
@@ -110,17 +105,13 @@ export const Connections = () => {
         loadConnections,
         connections: contextConnections,
     } = useDatabase();
-    const {drivers, allDrivers, installedPlugins} = useDrivers();
+    const {drivers, allDrivers} = useDrivers();
     const {tags, refresh: refreshTags} = useConnectionTags();
     const openConnectionInNewWindow = useOpenConnectionInNewWindow();
     const {createSqliteDatabase, isCreating: isCreatingSqliteDatabase} = useCreateSqliteDatabase();
-    const migration = useBuiltinPostgresMigration();
-    const {registry: catalogueRegistry} = useConnectionCatalogue(false);
-    const {showToast} = useToast();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isImportAppModalOpen, setIsImportAppModalOpen] = useState(false);
     const [isImportMenuOpen, setIsImportMenuOpen] = useState(false);
-    const [isMigrationChecklistOpen, setIsMigrationChecklistOpen] = useState(false);
     const importMenuBtnRef = useRef<HTMLButtonElement>(null);
     const [importMenuPos, setImportMenuPos] = useState({top: 0, right: 0});
     const closeImportMenu = useCallback(() => setIsImportMenuOpen(false), []);
@@ -194,12 +185,6 @@ export const Connections = () => {
     useEffect(() => {
         void loadConnections({ifNeeded: true});
     }, [loadConnections]);
-
-    const showMigrationOutcomeToast = useMigrationOutcomeToast({
-        migration,
-        catalogueRegistry,
-        installedPlugins,
-    });
 
     useRestoreLastSession(setConnectingId);
 
@@ -538,6 +523,32 @@ export const Connections = () => {
         }
     };
 
+    // The drivers the connection-string import knows, so a copied URL uses a
+    // scheme that imports back to the same driver (plugins included).
+    const connectionUrlDrivers = useMemo(
+        () => drivers.map((item) => ({id: item.id, capabilities: item.capabilities})),
+        [drivers],
+    );
+
+    const handleCopyConnectionUrl = useCallback(
+        async (url: string, tunnel?: ConnectionUrlTunnel) => {
+            try {
+                await platform.writeClipboard(url);
+                showToast(
+                    tunnel
+                        ? t('connections.connectionUrlCopiedTunnel', {
+                              tunnel: CONNECTION_URL_TUNNEL_NAMES[tunnel],
+                          })
+                        : t('connections.connectionUrlCopied'),
+                    {kind: 'success'},
+                );
+            } catch {
+                showToast(t('connections.connectionUrlCopyFailed'), {kind: 'error'});
+            }
+        },
+        [platform, showToast, t],
+    );
+
     const handleOpenInNewWindow = async (conn: SavedConnection) => {
         setError(null);
         setConnectingId(conn.id);
@@ -584,47 +595,6 @@ export const Connections = () => {
     // connection gets an extra warning: the driver flip drops the stored URI
     // (by design), so re-entering it after switching is the tradeoff being
     // confirmed, not a surprise discovered after the fact.
-    const handleMigrate = (conn: SavedConnection, direction: 'to-plugin' | 'to-builtin') => {
-        const isUriBased = conn.params.connection_uri_in_keychain === true;
-        if (direction === 'to-plugin') {
-            setConfirmModal({
-                title: t('migration.confirm.title'),
-                message: isUriBased
-                    ? t('migration.confirm.uriMessage', {name: conn.name})
-                    : t('migration.confirm.message', {name: conn.name}),
-                confirmLabel: isUriBased
-                    ? t('migration.confirm.confirmLabelUri')
-                    : t('migration.confirm.confirmLabel'),
-                variant: isUriBased ? 'warning' : 'info',
-                onConfirm: () => {
-                    setConfirmModal(null);
-                    void migration.migrateConnection(conn.id).then(showMigrationOutcomeToast);
-                },
-            });
-        } else {
-            setConfirmModal({
-                title: t('migration.confirm.undoTitle'),
-                message: t('migration.confirm.undoMessage', {name: conn.name}),
-                confirmLabel: t('migration.confirm.undoConfirmLabel'),
-                variant: 'info',
-                onConfirm: () => {
-                    setConfirmModal(null);
-                    void migration.undoMigration(conn.id).then((result) => {
-                        if (!result.ok) {
-                            showToast(
-                                t('migration.toast.undoFailed', {
-                                    name: conn.name,
-                                    error: result.error ?? 'unknown error',
-                                }),
-                                {kind: 'error', duration: 0},
-                            );
-                        }
-                    });
-                },
-            });
-        }
-    };
-
     const openEdit = async (conn: SavedConnection) => {
         if (isConnectionOpenAnywhere(conn.id)) {
             await disconnect(conn.id);
@@ -703,12 +673,6 @@ export const Connections = () => {
         dropAxis: connectionDrop?.axis ?? 'y',
         selectionActive: selectedIds.size > 0,
         onToggleSelect: canSelect ? () => toggleSelect(conn.id) : undefined,
-        onMigrate: caps.canUpdate
-            ? () => {
-                  const direction = migrationDirectionForDriver(conn.params.driver, allDrivers);
-                  if (direction) handleMigrate(conn, direction);
-              }
-            : undefined,
     });
 
     const handleConnectionMouseDown = (
@@ -1159,18 +1123,6 @@ export const Connections = () => {
             )}
 
             {/* ── Built-in → plugin migration banner ────────────────────────────── */}
-            {migration.banner?.visible && (
-                <PostgresPluginMigrationBanner
-                    variant={migration.banner.variant}
-                    removalDate={
-                        allDrivers.find((d) => d.id === migration.builtinId)?.deprecated
-                            ?.removal_date
-                    }
-                    onDismiss={migration.dismissBanner}
-                    onReview={() => setIsMigrationChecklistOpen(true)}
-                />
-            )}
-
             {/* ── Selection bar (bulk actions) ──────────────────────────────────── */}
             {selectedIds.size > 0 && (
                 <div className="flex items-center gap-2.5 px-6 py-2.5 bg-elevated border-b border-accent-primary/40 shadow-sm shrink-0">
@@ -1530,25 +1482,6 @@ export const Connections = () => {
                         onImported={() => void loadConnections()}
                     />
                 )}
-                {isMigrationChecklistOpen && (
-                    <MigrationChecklistModal
-                        isOpen={isMigrationChecklistOpen}
-                        onClose={() => setIsMigrationChecklistOpen(false)}
-                        connections={migration.builtinConnections}
-                        manifest={allDrivers.find((d) => d.id === migration.pluginId)}
-                        repoUrl={resolvePluginRepoUrl(
-                            migration.pluginId,
-                            catalogueRegistry.find((p) => p.id === migration.pluginId)?.repo_url,
-                        )}
-                        pluginVersion={
-                            installedPlugins.find((p) => p.id === migration.pluginId)?.version ??
-                            catalogueRegistry.find((p) => p.id === migration.pluginId)
-                                ?.installed_version ??
-                            'unknown'
-                        }
-                        migrateConnection={migration.migrateConnection}
-                    />
-                )}
             </Suspense>
             <ConfirmModal
                 isOpen={confirmModal !== null}
@@ -1629,26 +1562,24 @@ export const Connections = () => {
                                         if (conn) void handleOpenInNewWindow(conn);
                                     },
                                 },
-                                // Bidirectional "Switch to plugin" / "Switch back to builtin"
-                                // per-connection action. Direction is driven by the current
-                                // driver — always available, even after the banner is
-                                // dismissed. Uses the same confirm flow as the card button.
+                                // Only for drivers whose connection-string scheme is known;
+                                // hidden otherwise. The password is never part of the URL.
                                 ...(() => {
-                                    if (!conn || !caps.canUpdate) return [];
-                                    const direction = migrationDirectionForDriver(
-                                        conn.params.driver,
-                                        allDrivers,
+                                    if (!conn) return [];
+                                    const connectionUrl = buildConnectionUrl(
+                                        conn.params,
+                                        connectionUrlDrivers,
                                     );
-                                    if (!direction) return [];
+                                    if (!connectionUrl.success) return [];
                                     return [
-                                        {separator: true as const},
                                         {
-                                            label:
-                                                direction === 'to-plugin'
-                                                    ? t('migration.switchToPlugin')
-                                                    : t('migration.switchToBuiltin'),
-                                            icon: ArrowLeftRight,
-                                            action: () => handleMigrate(conn, direction),
+                                            label: t('connections.copyAsConnectionUrl'),
+                                            icon: Link,
+                                            action: () =>
+                                                void handleCopyConnectionUrl(
+                                                    connectionUrl.url,
+                                                    connectionUrl.tunnel,
+                                                ),
                                         },
                                     ];
                                 })(),

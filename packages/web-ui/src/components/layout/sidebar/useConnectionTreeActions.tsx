@@ -1,7 +1,6 @@
 import {lazy, Suspense, useState, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
-    ArrowLeftRight,
     CopyPlus,
     Database,
     Download,
@@ -20,21 +19,14 @@ import {ExportConnectionsModal, type ExportMode} from '@/components/modals/Expor
 import {ContextMenu, type ContextMenuItem} from '@/components/ui/ContextMenu';
 import type {ConnectionGroup, SavedConnection} from '@/contexts/DatabaseContext';
 import {useAlert} from '@/hooks/useAlert';
-import {useBuiltinPostgresMigration} from '@/hooks/useBuiltinDriverMigration';
-import {useConnectionCatalogue} from '@/hooks/useConnectionCatalogue';
 import {useCreateSqliteDatabase} from '@/hooks/useCreateSqliteDatabase';
 import {useDatabase} from '@/hooks/useDatabase';
-import {useDrivers} from '@/hooks/useDrivers';
-import {useMigrationOutcomeToast} from '@/hooks/useMigrationOutcomeToast';
 import {usePlatformCapabilities} from '@/hooks/usePlatformCapabilities';
 import {useTabularisClient} from '@/hooks/useTabularisClient';
-import {useToast} from '@/hooks/useToast';
 import {saveGeneratedFile} from '@/utils/connectionFiles';
-import {migrationDirectionForDriver} from '@/utils/connections';
 import {requestOpenDataFiles} from '@/utils/dataFiles';
 import {toErrorMessage} from '@/utils/errors';
 import {flattenGroupTree} from '@/utils/groupTree';
-import {resolvePluginRepoUrl} from '@/utils/pluginIssueReport';
 
 const NewConnectionModal = lazy(() =>
     import('@/components/modals/NewConnectionModal').then((m) => ({
@@ -44,11 +36,6 @@ const NewConnectionModal = lazy(() =>
 const ImportFromAppModal = lazy(() =>
     import('@/components/modals/ImportFromAppModal').then((m) => ({
         default: m.ImportFromAppModal,
-    })),
-);
-const MigrationChecklistModal = lazy(() =>
-    import('@/components/modals/MigrationChecklistModal').then((m) => ({
-        default: m.MigrationChecklistModal,
     })),
 );
 
@@ -85,7 +72,6 @@ export function useConnectionTreeActions({connect}: Options) {
     const client = useTabularisClient();
     const platform = usePlatformCapabilities();
     const {showAlert} = useAlert();
-    const {showToast} = useToast();
     const {
         connections,
         connectionGroups,
@@ -97,15 +83,7 @@ export function useConnectionTreeActions({connect}: Options) {
         updateGroup,
         deleteGroup,
     } = useDatabase();
-    const {allDrivers, installedPlugins} = useDrivers();
     const {createSqliteDatabase} = useCreateSqliteDatabase();
-    const migration = useBuiltinPostgresMigration();
-    const {registry: catalogueRegistry} = useConnectionCatalogue(false);
-    const showMigrationOutcome = useMigrationOutcomeToast({
-        migration,
-        catalogueRegistry,
-        installedPlugins,
-    });
 
     // `null` is closed; `{connection: null}` is a new connection.
     const [editor, setEditor] = useState<{connection: SavedConnection | null} | null>(null);
@@ -117,7 +95,6 @@ export function useConnectionTreeActions({connect}: Options) {
     // Which connections the export dialog covers; `null` while it is closed.
     const [exporting, setExporting] = useState<'all' | 'selected' | null>(null);
     const [isImportingFromApp, setIsImportingFromApp] = useState(false);
-    const [isReviewingMigration, setIsReviewingMigration] = useState(false);
 
     const fail = (failure: string, e: unknown) =>
         showAlert(`${failure}\n\nError: ${toErrorMessage(e)}`, {kind: 'error'});
@@ -168,56 +145,8 @@ export function useConnectionTreeActions({connect}: Options) {
                 action: () => void moveToGroup(ids, group.id),
             }));
 
-    // Same confirmation as the Connections page. A connection-URI connection gets
-    // an extra warning: the driver flip drops the stored URI by design.
-    const confirmMigration = (
-        connection: SavedConnection,
-        direction: 'to-plugin' | 'to-builtin',
-    ) => {
-        const isUriBased = connection.params.connection_uri_in_keychain === true;
-        const name = connection.name;
-        if (direction === 'to-plugin') {
-            setConfirm({
-                title: t('migration.confirm.title'),
-                message: t(
-                    isUriBased ? 'migration.confirm.uriMessage' : 'migration.confirm.message',
-                    {
-                        name,
-                    },
-                ),
-                confirmLabel: t(
-                    isUriBased
-                        ? 'migration.confirm.confirmLabelUri'
-                        : 'migration.confirm.confirmLabel',
-                ),
-                variant: isUriBased ? 'warning' : 'info',
-                onConfirm: () =>
-                    void migration.migrateConnection(connection.id).then(showMigrationOutcome),
-            });
-            return;
-        }
-        setConfirm({
-            title: t('migration.confirm.undoTitle'),
-            message: t('migration.confirm.undoMessage', {name}),
-            confirmLabel: t('migration.confirm.undoConfirmLabel'),
-            variant: 'info',
-            onConfirm: () =>
-                void migration.undoMigration(connection.id).then((result) => {
-                    if (result.ok) return;
-                    showToast(
-                        t('migration.toast.undoFailed', {
-                            name,
-                            error: result.error ?? 'unknown error',
-                        }),
-                        {kind: 'error', duration: 0},
-                    );
-                }),
-        });
-    };
-
     const connectionItems = (connection: SavedConnection): ContextMenuItem[] => {
         const targets = moveTargets([connection.id], connection.group_id);
-        const direction = migrationDirectionForDriver(connection.params.driver, allDrivers);
         return [
             {
                 label: t('connections.edit'),
@@ -235,19 +164,6 @@ export function useConnectionTreeActions({connect}: Options) {
                         setEditor({connection: copy});
                     }),
             },
-            ...(direction
-                ? [
-                      {
-                          label: t(
-                              direction === 'to-plugin'
-                                  ? 'migration.switchToPlugin'
-                                  : 'migration.switchToBuiltin',
-                          ),
-                          icon: ArrowLeftRight,
-                          action: () => confirmMigration(connection, direction),
-                      },
-                  ]
-                : []),
             ...(targets.length > 0
                 ? [
                       {separator: true},
@@ -359,16 +275,6 @@ export function useConnectionTreeActions({connect}: Options) {
             action: () => setIsImportingFromApp(true),
         },
         {label: t('connections.export'), icon: Download, action: () => setExporting('all')},
-        ...(migration.builtinConnections.length > 0
-            ? [
-                  {separator: true},
-                  {
-                      label: t('sidebar.reviewMigration'),
-                      icon: ArrowLeftRight,
-                      action: () => setIsReviewingMigration(true),
-                  },
-              ]
-            : []),
     ];
 
     const submitFolderPrompt = () => {
@@ -481,25 +387,6 @@ export function useConnectionTreeActions({connect}: Options) {
                         isOpen
                         onClose={() => setIsImportingFromApp(false)}
                         onImported={() => void loadConnections()}
-                    />
-                )}
-                {isReviewingMigration && (
-                    <MigrationChecklistModal
-                        isOpen
-                        onClose={() => setIsReviewingMigration(false)}
-                        connections={migration.builtinConnections}
-                        manifest={allDrivers.find((d) => d.id === migration.pluginId)}
-                        repoUrl={resolvePluginRepoUrl(
-                            migration.pluginId,
-                            catalogueRegistry.find((p) => p.id === migration.pluginId)?.repo_url,
-                        )}
-                        pluginVersion={
-                            installedPlugins.find((p) => p.id === migration.pluginId)?.version ??
-                            catalogueRegistry.find((p) => p.id === migration.pluginId)
-                                ?.installed_version ??
-                            'unknown'
-                        }
-                        migrateConnection={migration.migrateConnection}
                     />
                 )}
             </Suspense>

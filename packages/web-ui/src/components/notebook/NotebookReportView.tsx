@@ -10,7 +10,7 @@ import {
     type RunAllResult,
 } from '@/types/notebook';
 import {isCellIncludedInReport, isCellOutputOutdated} from '@/utils/notebook';
-import type {ParamDrafts} from '@/utils/notebookParams';
+import type {NewParamStore, ParamDrafts} from '@/utils/notebookParams';
 import {canRenderChart} from '@/utils/notebookChart';
 import {reportSpanClass, spanFromDrag} from '@/utils/notebookReport';
 import {CellChart} from './CellChart';
@@ -24,6 +24,8 @@ interface NotebookReportViewProps {
     params: NotebookParam[];
     onParamsChange: (params: NotebookParam[]) => void;
     paramDrafts?: ParamDrafts;
+    newParam?: NewParamStore;
+    controlsKey?: string | null;
     onParamDraftsChange?: (drafts: ParamDrafts) => void;
     typedParamsSupported?: boolean;
     runAllResult: RunAllResult | null;
@@ -217,6 +219,8 @@ export function NotebookReportView({
     params,
     onParamsChange,
     paramDrafts,
+    newParam,
+    controlsKey,
     onParamDraftsChange,
     typedParamsSupported,
     runAllResult,
@@ -232,6 +236,8 @@ export function NotebookReportView({
         <div className="flex-1 overflow-auto p-4 sm:p-6">
             <div className="max-w-7xl mx-auto w-full space-y-4">
                 <ParamsPanel
+                    key={controlsKey}
+                    newParam={newParam}
                     params={params}
                     onParamsChange={onParamsChange}
                     drafts={paramDrafts}
@@ -240,7 +246,11 @@ export function NotebookReportView({
                 />
 
                 {runAllResult && (
-                    <RunAllSummary result={runAllResult} onDismiss={onDismissRunAllResult} />
+                    <RunAllSummary
+                        result={runAllResult}
+                        cells={cells}
+                        onDismiss={onDismissRunAllResult}
+                    />
                 )}
 
                 {includedCells.length === 0 ? (
@@ -269,7 +279,7 @@ export function NotebookReportView({
                                 }
                             >
                                 {cell.type === 'markdown' ? (
-                                    <MarkdownCell cell={cell} readOnly />
+                                    <MarkdownCell cell={cell} cells={cells} readOnly />
                                 ) : (
                                     <ReportSqlCell
                                         cell={cell}

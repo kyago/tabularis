@@ -88,7 +88,10 @@ export function SqlCellResult({
 
     if (isLoading) {
         return (
-            <div className="flex items-center justify-center gap-2 p-4 border-t border-default">
+            <div
+                role="status"
+                className="flex min-w-0 max-w-full items-center justify-center gap-2 p-4 border-t border-default"
+            >
                 <div className="w-4 h-4 border-2 border-surface-secondary border-t-accent-primary rounded-full animate-spin" />
                 <span className="text-xs text-muted">{t('editor.executingQuery')}</span>
             </div>
@@ -98,7 +101,7 @@ export function SqlCellResult({
     if (error) {
         return (
             <>
-                <div className="max-h-[120px] overflow-auto border-t border-default">
+                <div className="min-w-0 max-w-full max-h-[120px] overflow-auto border-t border-default">
                     <ErrorDisplay error={error} t={t} />
                 </div>
                 {kpiSection(false)}
@@ -135,7 +138,7 @@ export function SqlCellResult({
             </CellSectionHeader>
             {!isResultCollapsed && (
                 <>
-                    <div style={{height}} className="overflow-hidden">
+                    <div style={{height}} className="min-w-0 max-w-full overflow-x-auto">
                         <DataGrid
                             columns={result.columns}
                             data={result.rows}

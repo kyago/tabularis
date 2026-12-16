@@ -37,25 +37,9 @@ vi.mock('@/hooks/useTabularisClient', () => ({useTabularisClient: () => ({call})
 vi.mock('@/hooks/useAlert', () => ({useAlert: () => ({showAlert: vi.fn()})}));
 vi.mock('@/hooks/useToast', () => ({useToast: () => ({showToast: vi.fn()})}));
 vi.mock('@/hooks/usePlatformCapabilities', () => ({usePlatformCapabilities: () => ({})}));
-vi.mock('@/hooks/useDrivers', () => ({
-    useDrivers: () => ({allDrivers: [], installedPlugins: []}),
-}));
-vi.mock('@/hooks/useConnectionCatalogue', () => ({
-    useConnectionCatalogue: () => ({registry: []}),
-}));
 vi.mock('@/hooks/useCreateSqliteDatabase', () => ({
     useCreateSqliteDatabase: () => ({createSqliteDatabase: vi.fn()}),
 }));
-vi.mock('@/hooks/useBuiltinDriverMigration', () => ({
-    useBuiltinPostgresMigration: () => ({
-        builtinId: 'postgres',
-        pluginId: 'postgresql',
-        builtinConnections: [],
-        migrateConnection: vi.fn(),
-        undoMigration: vi.fn(),
-    }),
-}));
-vi.mock('@/hooks/useMigrationOutcomeToast', () => ({useMigrationOutcomeToast: () => vi.fn()}));
 vi.mock('@/utils/connectionFiles', () => ({saveGeneratedFile: vi.fn()}));
 
 let actions!: ReturnType<typeof useConnectionTreeActions>;
