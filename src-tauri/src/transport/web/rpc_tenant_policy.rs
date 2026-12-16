@@ -489,6 +489,8 @@ fn notebook_access(cmd: NotebookRpcCommand) -> TenantAccess {
         NotebookRpcCommand::Create
         | NotebookRpcCommand::Save
         | NotebookRpcCommand::Load
+        | NotebookRpcCommand::SaveResults
+        | NotebookRpcCommand::LoadResults
         | NotebookRpcCommand::Delete
         | NotebookRpcCommand::Rename
         | NotebookRpcCommand::List => TenantAccess::DenyFailClosed,
