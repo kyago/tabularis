@@ -144,6 +144,8 @@ export const DatabaseProvider = ({children}: {children: ReactNode}) => {
     // Refs used in the plugin-disable effect to avoid stale closures
     const openConnectionIdsRef = useRef(openConnectionIds);
     openConnectionIdsRef.current = openConnectionIds;
+    const connectionsRef = useRef(connections);
+    connectionsRef.current = connections;
     const connectionDataMapRef = useRef(connectionDataMap);
     connectionDataMapRef.current = connectionDataMap;
     const connectionAttemptsRef = useRef(new Map<string, symbol>());
@@ -1408,12 +1410,16 @@ export const DatabaseProvider = ({children}: {children: ReactNode}) => {
 
     const connect = async (connectionId: string, options?: {activate?: boolean}) => {
         const activate = options?.activate !== false;
-        // Switching VPN cuts off open connections that use another one; ask first.
-        const target = connections.find((c) => c.id === connectionId);
-        if (target && platform && !openConnectionIds.includes(connectionId)) {
+        // Switching VPN cuts off open connections that use another one; ask first,
+        // reconnects included. Refs, not render state: session restore calls
+        // connect back to back from one stale closure.
+        const savedConnections = connectionsRef.current;
+        const openIds = openConnectionIdsRef.current;
+        const target = savedConnections.find((c) => c.id === connectionId);
+        if (target && platform) {
             const others = vpnSwitchConflicts(
                 target,
-                connections.filter((c) => openConnectionIds.includes(c.id)),
+                savedConnections.filter((c) => openIds.includes(c.id)),
             );
             if (
                 others.length > 0 &&

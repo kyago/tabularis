@@ -208,18 +208,13 @@ fn routes_pending_approval_to_listening_sessions_when_no_session_owns_the_connec
     let listener = Uuid::new_v4();
     let owner = Uuid::new_v4();
     let idle = Uuid::new_v4();
-    let mut listening = bus
-        .connect(listener, AuthorizationLevel::LocalAdmin)
-        .unwrap();
+    let mut listening = bus.connect(listener, AuthorizationLevel::LocalAdmin).unwrap();
     listening
         .subscribe(&["ai://pending_approval".to_string()], None)
         .unwrap();
     let _owning = bus.connect(owner, AuthorizationLevel::LocalAdmin).unwrap();
     let _idle = bus.connect(idle, AuthorizationLevel::LocalAdmin).unwrap();
-    assert_eq!(
-        bus.subscribed_sessions("ai://pending_approval"),
-        vec![listener]
-    );
+    assert_eq!(bus.subscribed_sessions("ai://pending_approval"), vec![listener]);
 
     let runtime = RuntimeContext::new(
         Arc::new(paths::FixedRuntimePaths::system()),

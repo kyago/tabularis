@@ -61,7 +61,12 @@ pub(super) fn authorize(
         || params.ssm_enabled == Some(true)
         || params.ssm_target.is_some()
         || params.ssm_profile.is_some()
-        || params.ssm_region.is_some();
+        || params.ssm_region.is_some()
+        // VPN settings run host executables or shell commands before connecting.
+        || params.vpn_kind.is_some()
+        || params.vpn_target.is_some()
+        || params.vpn_check.is_some()
+        || params.vpn_allow_ai.is_some();
     let host_certificate =
         params.ssl_ca.is_some() || params.ssl_cert.is_some() || params.ssl_key.is_some();
     // A custom endpoint can receive a saved proxy password selected by the

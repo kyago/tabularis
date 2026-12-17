@@ -3704,6 +3704,11 @@ export const NewConnectionModal = ({
                         placeholder="nc -z -G 2 10.0.0.5 5432"
                     />
                 )}
+                {formData.vpn_kind === 'command' && !formData.vpn_check?.trim() && (
+                    <p className="text-xs text-accent-warning">
+                        {t('newConnection.vpn.checkRequired')}
+                    </p>
+                )}
                 {formData.vpn_kind && (
                     <p className="text-[11px] text-muted">
                         {t(`newConnection.vpn.hint_${formData.vpn_kind}`)}

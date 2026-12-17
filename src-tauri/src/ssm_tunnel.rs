@@ -150,7 +150,7 @@ fn extend_path(inherited: &OsStr, extra: &[&str]) -> OsString {
     std::env::join_paths(dirs).unwrap_or_else(|_| inherited.to_os_string())
 }
 
-fn search_path() -> OsString {
+pub(crate) fn search_path() -> OsString {
     extend_path(
         &std::env::var_os("PATH").unwrap_or_default(),
         EXTRA_SEARCH_DIRS,
