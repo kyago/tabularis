@@ -61,6 +61,7 @@ import {toErrorMessage} from '@/utils/errors';
 import {buildEditorRoute, isEditorRoute, type ConnectionsRouteState} from '@/routing';
 import {useAvailableUpdates} from '@/hooks/useAvailableUpdates';
 import {UpdateBadge} from '@/components/ui/UpdateBadge';
+import {isConnectCancelled} from '@/utils/connections';
 
 const ExplorerSidebar = lazy(() =>
     import('./ExplorerSidebar').then((module) => ({
@@ -422,6 +423,7 @@ export const Sidebar = () => {
             await handleConnect(connectionId);
             navigate(buildEditorRoute(connectionId));
         } catch (e) {
+            if (isConnectCancelled(e)) return;
             showAlert(`${t('connections.failConnect', {name})}\n\nError: ${toErrorMessage(e)}`, {
                 kind: 'error',
             });

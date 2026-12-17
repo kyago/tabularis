@@ -1701,7 +1701,7 @@
       "allowAiHint": "끄면: 이 커넥션에 대한 AI 쿼리는 Tabularis에서 직접 연결할 때까지 'VPN이 연결되지 않음' 오류로 실패합니다. 켜면: AI가 VPN을 직접 전환하며, 다른 VPN을 쓰는 열린 커넥션은 경고 없이 끊깁니다.",
       "hint_tailscale": "`tailscale switch <프로필>`과 `tailscale up`을 실행하고 최대 30초 기다립니다.",
       "hint_system": "`scutil --nc start`를 실행하고 Connected가 될 때까지 최대 30초 기다립니다. WireGuard 앱과 macOS 내장 VPN에 쓸 수 있습니다.",
-      "hint_command": "/bin/sh로 실행하며 명령마다 30초 제한이 있습니다. 그다음 확인 명령이 성공할 때까지 실행합니다. 가져온 커넥션에서는 직접 입력한 명령이 지워집니다.",
+      "hint_command": "/bin/sh로 실행하며 30초 안에 끝나야 합니다(포그라운드에 계속 떠 있는 클라이언트는 종료됨). 그다음 확인 명령이 성공할 때까지 실행합니다. 가져온 커넥션에서는 직접 입력한 명령이 지워집니다.",
       "switchTitle": "VPN을 전환할까요?",
       "switchMessage": "{{name}}에 연결하면 VPN이 {{target}}(으)로 바뀝니다. 다른 VPN을 쓰는 다음 커넥션은 동작하지 않게 됩니다: {{others}}"
     }

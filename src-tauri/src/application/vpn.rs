@@ -40,7 +40,14 @@ impl Runner for ProcessRunner {
         // child holding a pipe open would otherwise block us forever.
         let stdout = tempfile::tempfile().map_err(|e| e.to_string())?;
         let stderr = tempfile::tempfile().map_err(|e| e.to_string())?;
-        let mut child = Command::new(resolved.as_deref().unwrap_or(program.as_ref()))
+        let mut command = Command::new(resolved.as_deref().unwrap_or(program.as_ref()));
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            // Own process group, so a timeout also stops what `sh -c` started.
+            command.process_group(0);
+        }
+        let mut child = command
             .args(args)
             .env("PATH", &path)
             .stdin(Stdio::null())
@@ -48,32 +55,44 @@ impl Runner for ProcessRunner {
             .stderr(stderr.try_clone().map_err(|e| e.to_string())?)
             .spawn()
             .map_err(|error| format!("Failed to run {program}: {error}"))?;
+        let read = |file: &std::fs::File| {
+            use std::io::{Read, Seek};
+            let mut file = file;
+            let mut text = String::new();
+            let _ = file.rewind();
+            let _ = file.read_to_string(&mut text);
+            text
+        };
         let started = Instant::now();
         let status = loop {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
                 break status;
             }
             if started.elapsed() >= COMMAND_TIMEOUT {
+                #[cfg(unix)]
+                // SAFETY: signals the process group this child leads.
+                unsafe {
+                    libc::kill(-(child.id() as i32), libc::SIGKILL);
+                }
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!(
+                // Keep what it printed: `tailscale up` waiting for login prints the URL.
+                let output = format!("{}{}", read(&stdout), read(&stderr));
+                let what = format!(
                     "{program} did not finish within {}s",
                     COMMAND_TIMEOUT.as_secs()
-                ));
+                );
+                return Err(match output.trim() {
+                    "" => what,
+                    output => format!("{what}: {output}"),
+                });
             }
             std::thread::sleep(Duration::from_millis(50));
         };
-        let read = |mut file: std::fs::File| {
-            use std::io::{Read, Seek};
-            let mut text = String::new();
-            let _ = file.rewind();
-            let _ = file.read_to_string(&mut text);
-            text
-        };
         Ok(Ran {
             ok: status.success(),
-            stdout: read(stdout),
-            stderr: read(stderr),
+            stdout: read(&stdout),
+            stderr: read(&stderr),
         })
     }
 }
@@ -97,29 +116,48 @@ pub fn strip_imported_command(params: &mut ConnectionParams) {
 
 /// Make sure the connection's VPN is up. A connection without a VPN is a no-op.
 pub fn ensure_vpn(params: &ConnectionParams) -> Result<(), String> {
-    locked(|| ensure_vpn_with(params, &ProcessRunner, CONNECT_TIMEOUT, true))
+    locked(params, || {
+        ensure_vpn_with(params, &ProcessRunner, CONNECT_TIMEOUT, true)
+    })
 }
 
 /// For AI (MCP) access: switch only when the connection allows it, otherwise
 /// fail with a clear message instead of silently cutting off other connections.
 pub fn ensure_vpn_for_ai(params: &ConnectionParams) -> Result<(), String> {
     let allowed = params.vpn_allow_ai == Some(true);
-    locked(|| ensure_vpn_with(params, &ProcessRunner, CONNECT_TIMEOUT, allowed))
+    locked(params, || {
+        ensure_vpn_with(params, &ProcessRunner, CONNECT_TIMEOUT, allowed)
+    })
 }
 
+/// Longest a connect waits for another process's VPN switch to finish.
+const LOCK_WAIT: Duration = Duration::from_secs(150);
+
 /// One VPN check or switch at a time across the app and MCP processes: an
-/// exclusive lock on a per-user file (flock also excludes threads that open it separately).
-fn locked(operation: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+/// exclusive lock on a file in the config dir both of them use (flock also
+/// excludes threads that open it separately). Connections without a VPN skip it.
+fn locked(
+    params: &ConnectionParams,
+    operation: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
     use fs2::FileExt;
-    let path = std::env::temp_dir().join("tabularis-vpn.lock");
+    if configured(params).is_none() {
+        return Ok(());
+    }
+    let path = crate::paths::get_app_config_dir().join("vpn.lock");
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&path)
         .map_err(|error| format!("Failed to open VPN lock: {error}"))?;
-    file.lock_exclusive()
-        .map_err(|error| format!("Failed to lock VPN: {error}"))?;
+    let started = Instant::now();
+    while file.try_lock_exclusive().is_err() {
+        if started.elapsed() >= LOCK_WAIT {
+            return Err("Another VPN switch is still running; try again shortly".to_string());
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
     let result = operation();
     let _ = FileExt::unlock(&file);
     result

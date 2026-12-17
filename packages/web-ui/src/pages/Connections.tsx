@@ -45,6 +45,7 @@ import {
     groupDropZone,
     type ConnectionDropPosition,
     type GroupDropPosition,
+    isConnectCancelled,
 } from '@/utils/connections';
 import {fuzzyFilter} from '@/utils/fuzzy';
 import {useOpenConnectionInNewWindow} from '@/hooks/useOpenConnectionInNewWindow';
@@ -501,6 +502,7 @@ export const Connections = () => {
             await connect(conn.id);
             navigate(buildEditorRoute(conn.id));
         } catch (e) {
+            if (isConnectCancelled(e)) return;
             setError(
                 `${t('connections.failConnect', {name: conn.name})}\n\nError: ${toErrorMessage(e)}`,
             );

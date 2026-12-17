@@ -636,6 +636,17 @@ export function groupDropZone(
     return 'inside';
 }
 
+/** Thrown by `connect` when the user declines the VPN switch it needs. */
+export class ConnectCancelledError extends Error {
+    constructor() {
+        super('Connection cancelled');
+        this.name = 'ConnectCancelledError';
+    }
+}
+
+export const isConnectCancelled = (error: unknown): boolean =>
+    error instanceof ConnectCancelledError;
+
 type VpnParams = {vpn_kind?: string; vpn_target?: string};
 
 /** The VPN a connection needs, as `kind:target`, or null when it needs none. */

@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
+import {ConnectCancelledError} from '@/utils/connections';
 import {
     consoleFileName,
     consoleFileOwner,
@@ -78,6 +79,14 @@ describe('openOnOwnerConnection', () => {
         openHere: vi.fn(),
         onConnectFailed: vi.fn(),
         ...overrides,
+    });
+
+    it('does nothing when the user declines the VPN switch', async () => {
+        const d = deps({connect: vi.fn().mockRejectedValue(new ConnectCancelledError())});
+        await openOnOwnerConnection('c2', d);
+        expect(d.openHere).not.toHaveBeenCalled();
+        expect(d.onConnectFailed).not.toHaveBeenCalled();
+        expect(d.openFileTab).not.toHaveBeenCalled();
     });
 
     it('switches to an open owner connection and opens the file there', async () => {

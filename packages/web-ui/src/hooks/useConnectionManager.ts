@@ -2,6 +2,7 @@ import {useState, useCallback, useEffect} from 'react';
 import {useDatabase} from './useDatabase';
 import {buildConnectionStatus, partitionConnections} from '@/utils/connectionManager';
 import {toErrorMessage} from '@/utils/errors';
+import {isConnectCancelled} from '@/utils/connections';
 
 export type {ConnectionStatus} from '@/utils/connectionManager';
 
@@ -44,8 +45,8 @@ export function useConnectionManager() {
             try {
                 await connect(connectionId);
             } catch (e) {
-                const errorMsg = toErrorMessage(e);
-                setError(errorMsg);
+                // A declined VPN switch is the user's choice, not an error.
+                if (!isConnectCancelled(e)) setError(toErrorMessage(e));
                 throw e;
             } finally {
                 setConnectingId(null);

@@ -7,6 +7,7 @@ import {useRegisterCommandPaletteScope} from '@/hooks/useCommandPaletteScope';
 import {resolveCommandTable} from '@/utils/commandTable';
 import {openEditor as navigateToEditor} from '@/utils/editorNavigation';
 import type {CommandRuntime, CommandScope} from '@/types/commands';
+import {isConnectCancelled} from '@/utils/connections';
 
 interface CommandPaletteScopeBridgeProps {
     scopeId: string;
@@ -69,7 +70,12 @@ export const CommandPaletteScopeBridge = ({
                 if (openConnectionIds.includes(connectionId)) {
                     switchActiveConnection(connectionId);
                 } else {
-                    await connect(connectionId);
+                    try {
+                        await connect(connectionId);
+                    } catch (error) {
+                        if (isConnectCancelled(error)) return;
+                        throw error;
+                    }
                 }
                 navigate('/editor');
             },

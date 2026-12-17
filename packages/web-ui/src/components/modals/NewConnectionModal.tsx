@@ -3662,75 +3662,85 @@ export const NewConnectionModal = ({
                 </p>
             </div>
             {mcpApprovalField}
-            <div className="space-y-2">
-                <label className="text-[10px] uppercase font-semibold tracking-wider text-muted block">
-                    {t('newConnection.vpn.title')}
-                </label>
-                <p className="text-xs text-muted leading-snug">
-                    {t('newConnection.vpn.description')}
-                </p>
-                <Select
-                    ariaLabel={t('newConnection.vpn.kind')}
-                    value={formData.vpn_kind ?? ''}
-                    options={['', 'tailscale', 'system', 'command']}
-                    labels={{
-                        '': t('newConnection.vpn.kindNone'),
-                        tailscale: t('newConnection.vpn.kindTailscale'),
-                        system: t('newConnection.vpn.kindSystem'),
-                        command: t('newConnection.vpn.kindCommand'),
-                    }}
-                    onChange={(kind) =>
-                        setFormData((previous) => ({
-                            ...previous,
-                            vpn_kind: kind || undefined,
-                            ...(kind ? {} : {vpn_target: undefined, vpn_allow_ai: undefined}),
-                            ...(kind === 'command' ? {} : {vpn_check: undefined}),
-                        }))
-                    }
-                />
-                {formData.vpn_kind && (
-                    <FieldInput
-                        label={t(`newConnection.vpn.target_${formData.vpn_kind}`)}
-                        value={formData.vpn_target}
-                        onChange={(v) => updateField('vpn_target', v || undefined)}
-                        placeholder={t(`newConnection.vpn.targetPlaceholder_${formData.vpn_kind}`)}
-                    />
-                )}
-                {formData.vpn_kind === 'command' && (
-                    <FieldInput
-                        label={t('newConnection.vpn.check')}
-                        value={formData.vpn_check}
-                        onChange={(v) => updateField('vpn_check', v || undefined)}
-                        placeholder="nc -z -G 2 10.0.0.5 5432"
-                    />
-                )}
-                {formData.vpn_kind === 'command' && !formData.vpn_check?.trim() && (
-                    <p className="text-xs text-accent-warning">
-                        {t('newConnection.vpn.checkRequired')}
+            {/* VPN settings run host commands, so only local administrators see them. */}
+            {localAdmin && (
+                <div className="space-y-2">
+                    <label className="text-[10px] uppercase font-semibold tracking-wider text-muted block">
+                        {t('newConnection.vpn.title')}
+                    </label>
+                    <p className="text-xs text-muted leading-snug">
+                        {t('newConnection.vpn.description')}
                     </p>
-                )}
-                {formData.vpn_kind && (
-                    <p className="text-[11px] text-muted">
-                        {t(`newConnection.vpn.hint_${formData.vpn_kind}`)}
-                    </p>
-                )}
-                {formData.vpn_kind && (
-                    <div className="space-y-1">
-                        <label className="flex items-center gap-2.5 text-sm text-secondary">
-                            <input
-                                type="checkbox"
-                                checked={formData.vpn_allow_ai === true}
-                                onChange={(event) =>
-                                    updateField('vpn_allow_ai', event.target.checked || undefined)
-                                }
-                                className="accent-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                            />
-                            {t('newConnection.vpn.allowAi')}
-                        </label>
-                        <p className="text-xs text-muted">{t('newConnection.vpn.allowAiHint')}</p>
-                    </div>
-                )}
-            </div>
+                    <Select
+                        ariaLabel={t('newConnection.vpn.kind')}
+                        value={formData.vpn_kind ?? ''}
+                        options={['', 'tailscale', 'system', 'command']}
+                        labels={{
+                            '': t('newConnection.vpn.kindNone'),
+                            tailscale: t('newConnection.vpn.kindTailscale'),
+                            system: t('newConnection.vpn.kindSystem'),
+                            command: t('newConnection.vpn.kindCommand'),
+                        }}
+                        onChange={(kind) =>
+                            setFormData((previous) => ({
+                                ...previous,
+                                vpn_kind: kind || undefined,
+                                ...(kind ? {} : {vpn_target: undefined, vpn_allow_ai: undefined}),
+                                ...(kind === 'command' ? {} : {vpn_check: undefined}),
+                            }))
+                        }
+                    />
+                    {formData.vpn_kind && (
+                        <FieldInput
+                            label={t(`newConnection.vpn.target_${formData.vpn_kind}`)}
+                            value={formData.vpn_target}
+                            onChange={(v) => updateField('vpn_target', v || undefined)}
+                            placeholder={t(
+                                `newConnection.vpn.targetPlaceholder_${formData.vpn_kind}`,
+                            )}
+                        />
+                    )}
+                    {formData.vpn_kind === 'command' && (
+                        <FieldInput
+                            label={t('newConnection.vpn.check')}
+                            value={formData.vpn_check}
+                            onChange={(v) => updateField('vpn_check', v || undefined)}
+                            placeholder="nc -z -G 2 10.0.0.5 5432"
+                        />
+                    )}
+                    {formData.vpn_kind === 'command' && !formData.vpn_check?.trim() && (
+                        <p className="text-xs text-accent-warning">
+                            {t('newConnection.vpn.checkRequired')}
+                        </p>
+                    )}
+                    {formData.vpn_kind && (
+                        <p className="text-[11px] text-muted">
+                            {t(`newConnection.vpn.hint_${formData.vpn_kind}`)}
+                        </p>
+                    )}
+                    {formData.vpn_kind && (
+                        <div className="space-y-1">
+                            <label className="flex items-center gap-2.5 text-sm text-secondary">
+                                <input
+                                    type="checkbox"
+                                    checked={formData.vpn_allow_ai === true}
+                                    onChange={(event) =>
+                                        updateField(
+                                            'vpn_allow_ai',
+                                            event.target.checked || undefined,
+                                        )
+                                    }
+                                    className="accent-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                                />
+                                {t('newConnection.vpn.allowAi')}
+                            </label>
+                            <p className="text-xs text-muted">
+                                {t('newConnection.vpn.allowAiHint')}
+                            </p>
+                        </div>
+                    )}
+                </div>
+            )}
             {localAdmin && driver === 'mysql' && (
                 <div className="space-y-1">
                     <div className="flex items-center gap-2">

@@ -1817,7 +1817,7 @@
       "allowAiHint": "Off: an AI query on this connection fails with \"VPN not connected\" until you connect it in Tabularis. On: the AI switches the VPN itself, which silently cuts off open connections that use another VPN.",
       "hint_tailscale": "Runs `tailscale switch <profile>` and `tailscale up`, then waits up to 30 s.",
       "hint_system": "Runs `scutil --nc start`, then waits up to 30 s for Connected. Works for the WireGuard app and built-in VPNs.",
-      "hint_command": "Runs in /bin/sh with a 30 s limit per command, then runs the check until it succeeds. Imported connections drop custom commands.",
+      "hint_command": "Runs in /bin/sh and must return within 30 s (a client that stays in the foreground is stopped), then runs the check until it succeeds. Imported connections drop custom commands.",
       "switchTitle": "Switch VPN?",
       "switchMessage": "Connecting to {{name}} switches the VPN to {{target}}. These open connections use another VPN and will stop working: {{others}}"
     }

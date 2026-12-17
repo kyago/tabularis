@@ -1,4 +1,5 @@
 import type {Tab} from '@/types/editor';
+import {isConnectCancelled} from '@/utils/connections';
 
 const SQL_EXTENSION = /\.(sql|psql|pgsql)$/i;
 // Characters no file system accepts in a name, plus path separators and controls.
@@ -88,6 +89,7 @@ export async function openOnOwnerConnection(ownerId: string, deps: OpenOnOwnerDe
     try {
         await deps.connect(ownerId);
     } catch (error) {
+        if (isConnectCancelled(error)) return;
         if (deps.canOpenHere) deps.openHere();
         deps.onConnectFailed(error, deps.canOpenHere);
         return;

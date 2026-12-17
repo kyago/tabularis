@@ -20,7 +20,7 @@ import {clearAutocompleteCache} from '@/utils/autocomplete';
 import {createCoalescedRefresh} from '@/utils/coalescedRefresh';
 import {loadOptionalMetadata} from '@/utils/connectionMetadata';
 import {toErrorMessage} from '@/utils/errors';
-import {vpnSwitchConflicts} from '@/utils/connections';
+import {ConnectCancelledError, connectionVpnKey, vpnSwitchConflicts} from '@/utils/connections';
 import {PlatformCapabilitiesContext} from '@/contexts/PlatformCapabilitiesContext';
 import {confirmPlatformDialog} from '@/platform/dialogs';
 import {effectiveConnectionCapabilities} from '@/utils/connectionPolicy';
@@ -145,6 +145,8 @@ export const DatabaseProvider = ({children}: {children: ReactNode}) => {
     const openConnectionIdsRef = useRef(openConnectionIds);
     openConnectionIdsRef.current = openConnectionIds;
     const connectionsRef = useRef(connections);
+    // The VPN the last successful connect brought up; reconnecting on it switches nothing.
+    const activeVpnKeyRef = useRef<string | null>(null);
     connectionsRef.current = connections;
     const connectionDataMapRef = useRef(connectionDataMap);
     connectionDataMapRef.current = connectionDataMap;
@@ -1416,7 +1418,7 @@ export const DatabaseProvider = ({children}: {children: ReactNode}) => {
         const savedConnections = connectionsRef.current;
         const openIds = openConnectionIdsRef.current;
         const target = savedConnections.find((c) => c.id === connectionId);
-        if (target && platform) {
+        if (target && platform && connectionVpnKey(target.params) !== activeVpnKeyRef.current) {
             const others = vpnSwitchConflicts(
                 target,
                 savedConnections.filter((c) => openIds.includes(c.id)),
@@ -1433,7 +1435,7 @@ export const DatabaseProvider = ({children}: {children: ReactNode}) => {
                     {title: t('newConnection.vpn.switchTitle'), kind: 'warning'},
                 ))
             ) {
-                return;
+                throw new ConnectCancelledError();
             }
         }
         const attempt = Symbol(connectionId);
@@ -1499,6 +1501,8 @@ export const DatabaseProvider = ({children}: {children: ReactNode}) => {
             try {
                 // By id: caller-supplied tests are blocked in managed mode.
                 await client.call('open_saved_connection', {connectionId});
+                const vpnKey = connectionVpnKey(conn.params);
+                if (vpnKey) activeVpnKeyRef.current = vpnKey;
             } catch (testError) {
                 const errorMsg = toErrorMessage(testError);
                 updateCurrentConnection(connectionId, {

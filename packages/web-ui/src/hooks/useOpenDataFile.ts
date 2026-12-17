@@ -19,6 +19,7 @@ import {useDrivers} from './useDrivers';
 import {usePlatformCapabilities} from './usePlatformCapabilities';
 import {useSettings} from './useSettings';
 import {useTabularisClient} from './useTabularisClient';
+import {isConnectCancelled} from '@/utils/connections';
 
 /** How long an open may take before the dialog says it is still working. */
 const OPENING_NOTICE_DELAY_MS = 400;
@@ -159,7 +160,9 @@ export function useOpenDataFile(): OpenDataFile {
             try {
                 next = await step();
             } catch (error) {
-                next = {kind: 'error', files, message: toErrorMessage(error)};
+                next = isConnectCancelled(error)
+                    ? {kind: 'idle'}
+                    : {kind: 'error', files, message: toErrorMessage(error)};
             } finally {
                 busy.current = false;
             }

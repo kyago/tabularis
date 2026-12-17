@@ -181,3 +181,9 @@ fn a_background_child_does_not_block_the_runner() {
     assert_eq!(ran.stdout.trim(), "up");
     assert!(started.elapsed() < Duration::from_secs(3));
 }
+
+#[test]
+fn a_connection_without_vpn_skips_the_lock_and_runs_nothing() {
+    ensure_vpn(&ConnectionParams::default()).unwrap();
+    ensure_vpn_for_ai(&ConnectionParams::default()).unwrap();
+}
