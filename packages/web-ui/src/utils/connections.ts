@@ -102,6 +102,7 @@ export interface ConnectionParams {
     vpn_kind?: string;
     vpn_target?: string;
     vpn_check?: string;
+    vpn_allow_ai?: boolean;
     ssm_profile?: string;
     ssm_region?: string;
     /** SQL run on every new connection to this data source (e.g. SET / set_config). */

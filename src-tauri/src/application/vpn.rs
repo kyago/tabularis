@@ -33,6 +33,13 @@ impl Runner for ProcessRunner {
     }
 }
 
+fn has_check(params: &ConnectionParams) -> bool {
+    params
+        .vpn_check
+        .as_deref()
+        .is_some_and(|c| !c.trim().is_empty())
+}
+
 fn configured(params: &ConnectionParams) -> Option<(&str, &str)> {
     let kind = params.vpn_kind.as_deref()?.trim();
     let target = params.vpn_target.as_deref()?.trim();
@@ -52,13 +59,21 @@ pub fn strip_imported_command(params: &mut ConnectionParams) {
 
 /// Make sure the connection's VPN is up. A connection without a VPN is a no-op.
 pub fn ensure_vpn(params: &ConnectionParams) -> Result<(), String> {
-    ensure_vpn_with(params, &ProcessRunner, CONNECT_TIMEOUT)
+    ensure_vpn_with(params, &ProcessRunner, CONNECT_TIMEOUT, true)
+}
+
+/// For AI (MCP) access: switch only when the connection allows it, otherwise
+/// fail with a clear message instead of silently cutting off other connections.
+pub fn ensure_vpn_for_ai(params: &ConnectionParams) -> Result<(), String> {
+    let allowed = params.vpn_allow_ai == Some(true);
+    ensure_vpn_with(params, &ProcessRunner, CONNECT_TIMEOUT, allowed)
 }
 
 pub fn ensure_vpn_with(
     params: &ConnectionParams,
     runner: &dyn Runner,
     timeout: Duration,
+    may_switch: bool,
 ) -> Result<(), String> {
     let Some((kind, target)) = configured(params) else {
         return Ok(());
@@ -83,6 +98,16 @@ pub fn ensure_vpn_with(
     if is_up()? {
         return Ok(());
     }
+    if !may_switch {
+        if kind == "command" && !has_check(params) {
+            // No check command: we cannot tell, so let the query try.
+            return Ok(());
+        }
+        return Err(format!(
+            "This connection needs VPN \"{target}\", which is not connected. \
+             Connect it in Tabularis, or allow AI to switch the VPN in the connection settings."
+        ));
+    }
     log::info!("Starting VPN ({kind}) for connection");
     let (ok, _) = match kind {
         "tailscale" => {
@@ -100,12 +125,7 @@ pub fn ensure_vpn_with(
     if !ok {
         return Err(format!("Failed to start VPN \"{target}\""));
     }
-    if kind == "command"
-        && params
-            .vpn_check
-            .as_deref()
-            .map_or(true, |c| c.trim().is_empty())
-    {
+    if kind == "command" && !has_check(params) {
         return Ok(());
     }
     let started = Instant::now();

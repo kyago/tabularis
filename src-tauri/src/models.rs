@@ -354,6 +354,10 @@ pub struct ConnectionParams {
     /// For "command": a shell command that exits 0 once the VPN is up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vpn_check: Option<String>,
+    /// Let AI (MCP) access switch to this VPN. Off: MCP only reports that the
+    /// VPN is down, because switching cuts off connections on another VPN.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vpn_allow_ai: Option<bool>,
     // AWS SSM port forwarding (mutually exclusive with SSH and Kubernetes).
     // Forwards to `host`:`port` the same way the SSH tunnel does; a loopback
     // host means the managed node itself.

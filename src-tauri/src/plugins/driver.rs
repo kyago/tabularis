@@ -3041,6 +3041,7 @@ mod tests {
             vpn_kind: None,
             vpn_target: None,
             vpn_check: None,
+            vpn_allow_ai: None,
             startup_script: None,
             pooler_mode: None,
             connect_timeout_secs: None,

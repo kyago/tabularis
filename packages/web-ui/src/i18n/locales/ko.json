@@ -1696,6 +1696,8 @@
       "targetPlaceholder_system": "`scutil --nc list`의 이름",
       "targetPlaceholder_command": "open -a 'OpenVPN Connect'",
       "check": "연결 확인 명령 (켜져 있으면 0으로 종료)",
+      "allowAi": "AI(MCP)가 이 VPN으로 전환하도록 허용",
+      "allowAiHint": "끄면: 이 커넥션에 대한 AI 쿼리는 Tabularis에서 직접 연결할 때까지 'VPN이 연결되지 않음' 오류로 실패합니다. 켜면: AI가 VPN을 직접 전환하며, 다른 VPN을 쓰는 열린 커넥션은 경고 없이 끊깁니다.",
       "hint_tailscale": "`tailscale switch <프로필>`과 `tailscale up`을 실행하고 최대 30초 기다립니다.",
       "hint_system": "`scutil --nc start`를 실행하고 Connected가 될 때까지 최대 30초 기다립니다. WireGuard 앱과 macOS 내장 VPN에 쓸 수 있습니다.",
       "hint_command": "/bin/sh로 실행합니다. 확인 명령이 없으면 시작 명령만 믿고 넘어갑니다. 가져온 커넥션에서는 직접 입력한 명령이 지워집니다.",

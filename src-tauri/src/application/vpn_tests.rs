@@ -38,7 +38,7 @@ const LIST_B: &str = r#"[{"id":"aa","tailnet":"a.com","account":"me@a","selected
 #[test]
 fn no_vpn_runs_nothing() {
     let runner = fake(|_, _| panic!("must not run"));
-    ensure_vpn_with(&ConnectionParams::default(), &runner, Duration::ZERO).unwrap();
+    ensure_vpn_with(&ConnectionParams::default(), &runner, Duration::ZERO, true).unwrap();
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn tailscale_already_on_target_does_not_switch() {
         "tailscale status --json" => (true, r#"{"BackendState":"Running"}"#.into()),
         other => panic!("unexpected {other}"),
     });
-    ensure_vpn_with(&params("tailscale", "a.com"), &runner, Duration::ZERO).unwrap();
+    ensure_vpn_with(&params("tailscale", "a.com"), &runner, Duration::ZERO, true).unwrap();
 }
 
 #[test]
@@ -60,7 +60,13 @@ fn tailscale_switches_then_waits_for_running() {
         "tailscale switch bb" | "tailscale up" => (true, String::new()),
         other => panic!("unexpected {other}"),
     });
-    ensure_vpn_with(&params("tailscale", "bb"), &runner, Duration::from_secs(5)).unwrap();
+    ensure_vpn_with(
+        &params("tailscale", "bb"),
+        &runner,
+        Duration::from_secs(5),
+        true,
+    )
+    .unwrap();
     assert!(runner
         .calls
         .borrow()
@@ -74,7 +80,8 @@ fn system_vpn_times_out_with_a_clear_error() {
         "scutil --nc start Work" => (true, String::new()),
         other => panic!("unexpected {other}"),
     });
-    let error = ensure_vpn_with(&params("system", "Work"), &runner, Duration::ZERO).unwrap_err();
+    let error =
+        ensure_vpn_with(&params("system", "Work"), &runner, Duration::ZERO, true).unwrap_err();
     assert!(error.contains("did not connect"), "{error}");
 }
 
@@ -84,14 +91,21 @@ fn failed_start_is_reported() {
         "scutil --nc status Work" => (true, "Disconnected\n".into()),
         _ => (false, String::new()),
     });
-    let error = ensure_vpn_with(&params("system", "Work"), &runner, Duration::ZERO).unwrap_err();
+    let error =
+        ensure_vpn_with(&params("system", "Work"), &runner, Duration::ZERO, true).unwrap_err();
     assert!(error.contains("Failed to start"), "{error}");
 }
 
 #[test]
 fn command_without_check_runs_start_once() {
     let runner = fake(|_, _| (true, String::new()));
-    ensure_vpn_with(&params("command", "vpn-up a"), &runner, Duration::ZERO).unwrap();
+    ensure_vpn_with(
+        &params("command", "vpn-up a"),
+        &runner,
+        Duration::ZERO,
+        true,
+    )
+    .unwrap();
     assert_eq!(
         *runner.calls.borrow(),
         vec!["/bin/sh -c vpn-up a".to_string()]
@@ -108,4 +122,21 @@ fn import_drops_only_command_vpns() {
     let mut tailscale = params("tailscale", "a.com");
     strip_imported_command(&mut tailscale);
     assert_eq!(tailscale.vpn_target.as_deref(), Some("a.com"));
+}
+
+#[test]
+fn ai_without_permission_reports_instead_of_switching() {
+    let runner = fake(|line, _| match line {
+        "scutil --nc status Work" => (true, "Disconnected\n".into()),
+        other => panic!("must not run {other}"),
+    });
+    let error =
+        ensure_vpn_with(&params("system", "Work"), &runner, Duration::ZERO, false).unwrap_err();
+    assert!(error.contains("not connected"), "{error}");
+}
+
+#[test]
+fn ai_without_permission_lets_an_unverifiable_command_vpn_through() {
+    let runner = fake(|other, _| panic!("must not run {other}"));
+    ensure_vpn_with(&params("command", "vpn-up"), &runner, Duration::ZERO, false).unwrap();
 }

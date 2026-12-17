@@ -416,6 +416,16 @@ async fn resolve_db_params(
         })?;
     }
 
+    let vpn_params = conn.params.clone();
+    tokio::task::spawn_blocking(move || crate::application::vpn::ensure_vpn_for_ai(&vpn_params))
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|result| result)
+        .map_err(|message| JsonRpcError {
+            code: -32000,
+            message,
+            data: None,
+        })?;
     let expanded = expand_ssh_params_for_mcp(&conn.params).await?;
     let expanded = expand_k8s_params_for_mcp(&expanded).await?;
     let db_params = commands::resolve_connection_params(&expanded).map_err(|e| JsonRpcError {

@@ -79,6 +79,7 @@ export interface SavedConnection {
         vpn_kind?: string;
         vpn_target?: string;
         vpn_check?: string;
+        vpn_allow_ai?: boolean;
         startup_script?: string;
         /** SSL/TLS mode (e.g. "verify-ca"); empty/absent means SSL is off. */
         ssl_mode?: string;

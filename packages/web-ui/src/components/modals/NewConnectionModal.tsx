@@ -221,6 +221,7 @@ interface ConnectionParams {
     vpn_kind?: string;
     vpn_target?: string;
     vpn_check?: string;
+    vpn_allow_ai?: boolean;
     // SQL run on every new connection (e.g. SET / set_config)
     startup_script?: string;
     /** Connection pooler mode for PgBouncer / transaction-mode poolers. */
@@ -3682,7 +3683,7 @@ export const NewConnectionModal = ({
                         setFormData((previous) => ({
                             ...previous,
                             vpn_kind: kind || undefined,
-                            ...(kind ? {} : {vpn_target: undefined}),
+                            ...(kind ? {} : {vpn_target: undefined, vpn_allow_ai: undefined}),
                             ...(kind === 'command' ? {} : {vpn_check: undefined}),
                         }))
                     }
@@ -3707,6 +3708,22 @@ export const NewConnectionModal = ({
                     <p className="text-[11px] text-muted">
                         {t(`newConnection.vpn.hint_${formData.vpn_kind}`)}
                     </p>
+                )}
+                {formData.vpn_kind && (
+                    <div className="space-y-1">
+                        <label className="flex items-center gap-2.5 text-sm text-secondary">
+                            <input
+                                type="checkbox"
+                                checked={formData.vpn_allow_ai === true}
+                                onChange={(event) =>
+                                    updateField('vpn_allow_ai', event.target.checked || undefined)
+                                }
+                                className="accent-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                            />
+                            {t('newConnection.vpn.allowAi')}
+                        </label>
+                        <p className="text-xs text-muted">{t('newConnection.vpn.allowAiHint')}</p>
+                    </div>
                 )}
             </div>
             {localAdmin && driver === 'mysql' && (
