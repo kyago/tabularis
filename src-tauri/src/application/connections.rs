@@ -2248,6 +2248,14 @@ async fn test_connection(
         )
     })?;
 
+    let vpn_params = request.params.clone();
+    tokio::task::spawn_blocking(move || crate::application::vpn::ensure_vpn(&vpn_params))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| {
+            emit_test_failure(runtime, session_id, progress_id.as_deref(), "vpn", error)
+        })?;
+
     let expanded = crate::application::tunnels::expand_connection_params(runtime, &request.params)
         .map_err(|error| {
             emit_test_failure(

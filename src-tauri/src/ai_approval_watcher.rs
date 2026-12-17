@@ -46,8 +46,9 @@ pub fn spawn_headless(
             delivered.retain(|approval_id, _| current.contains(approval_id));
 
             for approval in pending {
-                let authorized_sessions =
-                    crate::application::ai::authorized_sessions_for_pending(&runtime, &state, &approval);
+                let authorized_sessions = crate::application::ai::authorized_sessions_for_pending(
+                    &runtime, &state, &approval,
+                );
                 if delivered
                     .get(&approval.id)
                     .is_some_and(|owner| authorized_sessions.contains(owner))

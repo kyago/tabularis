@@ -217,6 +217,10 @@ interface ConnectionParams {
     ssm_target?: string;
     ssm_profile?: string;
     ssm_region?: string;
+    // VPN brought up before connecting
+    vpn_kind?: string;
+    vpn_target?: string;
+    vpn_check?: string;
     // SQL run on every new connection (e.g. SET / set_config)
     startup_script?: string;
     /** Connection pooler mode for PgBouncer / transaction-mode poolers. */
@@ -3657,6 +3661,54 @@ export const NewConnectionModal = ({
                 </p>
             </div>
             {mcpApprovalField}
+            <div className="space-y-2">
+                <label className="text-[10px] uppercase font-semibold tracking-wider text-muted block">
+                    {t('newConnection.vpn.title')}
+                </label>
+                <p className="text-xs text-muted leading-snug">
+                    {t('newConnection.vpn.description')}
+                </p>
+                <Select
+                    ariaLabel={t('newConnection.vpn.kind')}
+                    value={formData.vpn_kind ?? ''}
+                    options={['', 'tailscale', 'system', 'command']}
+                    labels={{
+                        '': t('newConnection.vpn.kindNone'),
+                        tailscale: t('newConnection.vpn.kindTailscale'),
+                        system: t('newConnection.vpn.kindSystem'),
+                        command: t('newConnection.vpn.kindCommand'),
+                    }}
+                    onChange={(kind) =>
+                        setFormData((previous) => ({
+                            ...previous,
+                            vpn_kind: kind || undefined,
+                            ...(kind ? {} : {vpn_target: undefined}),
+                            ...(kind === 'command' ? {} : {vpn_check: undefined}),
+                        }))
+                    }
+                />
+                {formData.vpn_kind && (
+                    <FieldInput
+                        label={t(`newConnection.vpn.target_${formData.vpn_kind}`)}
+                        value={formData.vpn_target}
+                        onChange={(v) => updateField('vpn_target', v || undefined)}
+                        placeholder={t(`newConnection.vpn.targetPlaceholder_${formData.vpn_kind}`)}
+                    />
+                )}
+                {formData.vpn_kind === 'command' && (
+                    <FieldInput
+                        label={t('newConnection.vpn.check')}
+                        value={formData.vpn_check}
+                        onChange={(v) => updateField('vpn_check', v || undefined)}
+                        placeholder="nc -z -G 2 10.0.0.5 5432"
+                    />
+                )}
+                {formData.vpn_kind && (
+                    <p className="text-[11px] text-muted">
+                        {t(`newConnection.vpn.hint_${formData.vpn_kind}`)}
+                    </p>
+                )}
+            </div>
             {localAdmin && driver === 'mysql' && (
                 <div className="space-y-1">
                     <div className="flex items-center gap-2">

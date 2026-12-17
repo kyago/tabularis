@@ -595,6 +595,9 @@ fn apply_export_payload_locked(
     mut payload: ExportPayload,
     allow_approval_overrides: bool,
 ) -> Result<(), String> {
+    for connection in &mut payload.connections {
+        crate::application::vpn::strip_imported_command(&mut connection.params);
+    }
     let connections_path = runtime.paths.connections_file();
     let mut current =
         crate::persistence::read_connections_file(&connections_path).unwrap_or_default();

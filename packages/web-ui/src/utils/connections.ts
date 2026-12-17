@@ -99,6 +99,9 @@ export interface ConnectionParams {
     // AWS SSM
     ssm_enabled?: boolean;
     ssm_target?: string;
+    vpn_kind?: string;
+    vpn_target?: string;
+    vpn_check?: string;
     ssm_profile?: string;
     ssm_region?: string;
     /** SQL run on every new connection to this data source (e.g. SET / set_config). */
@@ -630,4 +633,30 @@ export function groupDropZone(
     if (y < rect.top + edge) return 'before';
     if (allowAfter && y > rect.top + rect.height - edge) return 'after';
     return 'inside';
+}
+
+type VpnParams = {vpn_kind?: string; vpn_target?: string};
+
+/** The VPN a connection needs, as `kind:target`, or null when it needs none. */
+export function connectionVpnKey(params: VpnParams): string | null {
+    const kind = params.vpn_kind?.trim();
+    const target = params.vpn_target?.trim();
+    return kind && target ? `${kind}:${target}` : null;
+}
+
+/**
+ * Open connections that use a different VPN than `target`. Only one VPN runs
+ * at a time, so switching to `target`'s VPN cuts them off.
+ */
+export function vpnSwitchConflicts<T extends {id: string; name: string; params: VpnParams}>(
+    target: T,
+    openConnections: readonly T[],
+): T[] {
+    const key = connectionVpnKey(target.params);
+    if (!key) return [];
+    return openConnections.filter((connection) => {
+        if (connection.id === target.id) return false;
+        const other = connectionVpnKey(connection.params);
+        return other !== null && other !== key;
+    });
 }

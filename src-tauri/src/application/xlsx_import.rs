@@ -216,7 +216,12 @@ fn format_duration(duration: chrono::Duration) -> String {
     let sign = if millis < 0 { "-" } else { "" };
     let millis = millis.unsigned_abs();
     let secs = millis / 1000;
-    let clock = format!("{sign}{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
+    let clock = format!(
+        "{sign}{:02}:{:02}:{:02}",
+        secs / 3600,
+        secs / 60 % 60,
+        secs % 60
+    );
     match millis % 1000 {
         0 => clock,
         ms => format!("{clock}.{ms:03}"),
@@ -479,7 +484,8 @@ fn read_sheet_rows(
 
     let min_row = *sparse_rows.keys().next().unwrap();
     let max_row = *sparse_rows.keys().next_back().unwrap();
-    let total_row_span = usize::try_from(u64::from(max_row) - u64::from(min_row) + 1).unwrap_or(usize::MAX);
+    let total_row_span =
+        usize::try_from(u64::from(max_row) - u64::from(min_row) + 1).unwrap_or(usize::MAX);
     let skipped_empty = total_row_span.saturating_sub(sparse_rows.len());
 
     let mut rows = Vec::with_capacity(sparse_rows.len());
@@ -515,7 +521,11 @@ fn detect_header_row(rows: &[Vec<ParsedCell>]) -> bool {
     has_text
 }
 
-fn infer_column(name: String, col_index: usize, data_rows: &[Vec<ParsedCell>]) -> XlsxInferredColumn {
+fn infer_column(
+    name: String,
+    col_index: usize,
+    data_rows: &[Vec<ParsedCell>],
+) -> XlsxInferredColumn {
     let mut kinds: HashSet<CellKind> = HashSet::new();
     let mut sample_values: Vec<String> = Vec::new();
     let mut nullable = false;
@@ -663,7 +673,11 @@ pub(crate) fn preview_xlsx_bytes(
         warnings.push(format!("{skipped_empty} empty rows skipped"));
     }
     if formula_error_count > 0 {
-        let more = if formula_error_count > formula_errors.len() { ", ..." } else { "" };
+        let more = if formula_error_count > formula_errors.len() {
+            ", ..."
+        } else {
+            ""
+        };
         warnings.push(format!(
             "Sheet \"{selected_sheet}\": {formula_error_count} formula error cells imported as NULL ({}{more})",
             formula_errors.join(", ")

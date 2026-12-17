@@ -76,6 +76,9 @@ export interface SavedConnection {
         k8s_connection_id?: string;
         ssm_enabled?: boolean;
         ssm_target?: string;
+        vpn_kind?: string;
+        vpn_target?: string;
+        vpn_check?: string;
         startup_script?: string;
         /** SSL/TLS mode (e.g. "verify-ca"); empty/absent means SSL is off. */
         ssl_mode?: string;

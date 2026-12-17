@@ -345,6 +345,15 @@ pub struct ConnectionParams {
     pub k8s_kubectl_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub k8s_kubeconfig_path: Option<String>,
+    /// VPN brought up before connecting: "tailscale" (profile id, tailnet or
+    /// account), "system" (macOS VPN service name) or "command" (shell command).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vpn_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vpn_target: Option<String>,
+    /// For "command": a shell command that exits 0 once the VPN is up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vpn_check: Option<String>,
     // AWS SSM port forwarding (mutually exclusive with SSH and Kubernetes).
     // Forwards to `host`:`port` the same way the SSH tunnel does; a loopback
     // host means the managed node itself.

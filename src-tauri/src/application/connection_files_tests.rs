@@ -1810,8 +1810,5 @@ async fn selected_export_skips_retained_ssh_profile_when_ssh_is_disabled() {
         .ssh_connections
         .iter()
         .any(|s| s.id == bastion.id));
-    assert!(explicit_ssh
-        .ssh_connections
-        .iter()
-        .any(|s| s.id == gate.id));
+    assert!(explicit_ssh.ssh_connections.iter().any(|s| s.id == gate.id));
 }

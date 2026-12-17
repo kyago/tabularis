@@ -356,7 +356,10 @@ fn rows_and_columns_holding_only_formula_errors_keep_their_place() {
     }]);
 
     let preview = preview_xlsx_bytes(bytes.clone(), None, Some(false)).unwrap();
-    assert_eq!(preview.rows, vec![vec!["", "1"], vec!["", ""], vec!["", "3"]]);
+    assert_eq!(
+        preview.rows,
+        vec![vec!["", "1"], vec!["", ""], vec!["", "3"]]
+    );
     assert_eq!(
         preview.warnings,
         vec!["Sheet \"Errors\": 4 formula error cells imported as NULL (A1 #N/A, A2 #N/A, B2 #REF!, A3 #DIV/0!)"]
@@ -477,7 +480,10 @@ fn lists_only_worksheets_and_opens_the_first_visible_one() {
     assert_eq!(hidden.row_count, 1);
 
     let err = preview_xlsx_bytes(bytes, Some("Chart".to_string()), None).unwrap_err();
-    assert!(err.contains("Chart") && err.contains("not found"), "unexpected err: {err}");
+    assert!(
+        err.contains("Chart") && err.contains("not found"),
+        "unexpected err: {err}"
+    );
 }
 
 #[test]
@@ -503,10 +509,17 @@ fn rejects_whole_read_parts_that_inflate_past_the_limit() {
         zip.finish().unwrap();
     }
     let bomb = buf.into_inner();
-    assert!(bomb.len() < 64 * 1024, "zipped fixture is {} bytes", bomb.len());
+    assert!(
+        bomb.len() < 64 * 1024,
+        "zipped fixture is {} bytes",
+        bomb.len()
+    );
 
     let err = ensure_parts_within(&bomb, 1024 * 1024, 4 * 1024 * 1024).unwrap_err();
-    assert!(err.contains("xl/sharedStrings.xml"), "unexpected err: {err}");
+    assert!(
+        err.contains("xl/sharedStrings.xml"),
+        "unexpected err: {err}"
+    );
     assert!(ensure_parts_within(&bomb, 4 * 1024 * 1024, 4 * 1024 * 1024).is_ok());
 }
 
@@ -574,7 +587,10 @@ async fn missing_browser_upload_reports_the_reupload_code() {
     let err = preview_xlsx_import(&runtime, source, None, None)
         .await
         .unwrap_err();
-    assert!(err.starts_with(XLSX_UPLOAD_UNAVAILABLE), "unexpected err: {err}");
+    assert!(
+        err.starts_with(XLSX_UPLOAD_UNAVAILABLE),
+        "unexpected err: {err}"
+    );
 }
 
 #[tokio::test]
@@ -619,9 +635,8 @@ async fn read_only_connection_is_refused_before_the_workbook_is_read() {
 
 #[test]
 fn large_sheet_caps_preview_rows_while_extracting_all_rows() {
-    let mut rows_xml = String::from(
-        r#"<row r="1"><c r="A1" t="inlineStr"><is><t>n</t></is></c></row>"#,
-    );
+    let mut rows_xml =
+        String::from(r#"<row r="1"><c r="A1" t="inlineStr"><is><t>n</t></is></c></row>"#);
     for i in 1..=150 {
         rows_xml.push_str(&format!(
             r#"<row r="{}"><c r="A{}"><v>{i}</v></c></row>"#,
@@ -664,7 +679,12 @@ fn deduplicates_colliding_header_suffixes() {
     }]);
     let preview = preview_xlsx_bytes(bytes, None, Some(true)).unwrap();
     let unique: std::collections::HashSet<&String> = preview.headers.iter().collect();
-    assert_eq!(unique.len(), 3, "headers must be unique: {:?}", preview.headers);
+    assert_eq!(
+        unique.len(),
+        3,
+        "headers must be unique: {:?}",
+        preview.headers
+    );
 }
 
 #[test]
@@ -726,7 +746,10 @@ fn sparse_sheet_avoids_dense_expansion_and_rejects_excessive_width() {
         rows_xml: wide_rows,
     }]);
     let err = preview_xlsx_bytes(wide_bytes, None, None).unwrap_err();
-    assert!(err.contains("TooWide") && err.contains("columns"), "unexpected err: {err}");
+    assert!(
+        err.contains("TooWide") && err.contains("columns"),
+        "unexpected err: {err}"
+    );
 }
 
 #[test]
@@ -773,7 +796,9 @@ fn rejects_shared_string_amplification_exceeding_text_byte_limit() {
     // 2,100 cells * 32,767 bytes ~= 68.8 MB > 64 MiB MAX_XLSX_TEXT_BYTES
     let mut sheet_rows = String::new();
     for r in 1..=2_100 {
-        sheet_rows.push_str(&format!(r#"<row r="{r}"><c r="A{r}" t="s"><v>0</v></c></row>"#));
+        sheet_rows.push_str(&format!(
+            r#"<row r="{r}"><c r="A{r}" t="s"><v>0</v></c></row>"#
+        ));
     }
     let sheet_xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -995,7 +1020,11 @@ async fn xlsx_import_passes_the_row_mode_and_key_through() {
         .await
         .unwrap();
     assert_eq!(
-        (result.rows_inserted, result.rows_updated, result.rows_skipped),
+        (
+            result.rows_inserted,
+            result.rows_updated,
+            result.rows_skipped
+        ),
         (1, 1, 0)
     );
     let table = crate::drivers::sqlite::execute_query(

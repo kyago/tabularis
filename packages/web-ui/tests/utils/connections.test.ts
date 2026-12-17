@@ -25,6 +25,7 @@ import {
     isSocketEligible,
     type ConnectionParams,
     type DatabaseDriver,
+    vpnSwitchConflicts,
 } from '@/utils/connections';
 import type {DriverCapabilities, PluginManifest} from '@/types/plugins';
 import type {ConnectionGroup, SavedConnection} from '@/contexts/DatabaseContext';
@@ -1359,5 +1360,25 @@ describe('parseQueryTimeoutSecs', () => {
     it('allows more than the connect timeout cap, up to one day', () => {
         expect(parseQueryTimeoutSecs('7200')).toBe(7200);
         expect(parseQueryTimeoutSecs('99999999999')).toBe(MAX_QUERY_TIMEOUT_SECS);
+    });
+});
+
+describe('vpnSwitchConflicts', () => {
+    const conn = (id: string, vpn_kind?: string, vpn_target?: string) => ({
+        id,
+        name: id,
+        params: {vpn_kind, vpn_target},
+    });
+
+    it('lists open connections that use a different VPN', () => {
+        const a = conn('a', 'tailscale', 'aa');
+        const open = [conn('b', 'tailscale', 'bb'), conn('c', 'tailscale', 'aa'), conn('d')];
+        expect(vpnSwitchConflicts(a, open).map((c) => c.id)).toEqual(['b']);
+    });
+
+    it('never warns for a connection without a VPN or for itself', () => {
+        expect(vpnSwitchConflicts(conn('a'), [conn('b', 'system', 'Work')])).toEqual([]);
+        const a = conn('a', 'system', 'Work');
+        expect(vpnSwitchConflicts(a, [a])).toEqual([]);
     });
 });

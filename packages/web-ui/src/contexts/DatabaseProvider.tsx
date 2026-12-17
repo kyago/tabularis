@@ -1,4 +1,4 @@
-import {useState, useCallback, useEffect, useRef, useMemo} from 'react';
+import {useState, useCallback, useContext, useEffect, useRef, useMemo} from 'react';
 import {useTranslation} from 'react-i18next';
 import {invoke} from '@tauri-apps/api/core';
 import {getCurrentWindow} from '@tauri-apps/api/window';
@@ -20,6 +20,9 @@ import {clearAutocompleteCache} from '@/utils/autocomplete';
 import {createCoalescedRefresh} from '@/utils/coalescedRefresh';
 import {loadOptionalMetadata} from '@/utils/connectionMetadata';
 import {toErrorMessage} from '@/utils/errors';
+import {vpnSwitchConflicts} from '@/utils/connections';
+import {PlatformCapabilitiesContext} from '@/contexts/PlatformCapabilitiesContext';
+import {confirmPlatformDialog} from '@/platform/dialogs';
 import {effectiveConnectionCapabilities} from '@/utils/connectionPolicy';
 import {useSettings} from '@/hooks/useSettings';
 import {useToast} from '@/hooks/useToast';
@@ -122,6 +125,7 @@ export const DatabaseProvider = ({children}: {children: ReactNode}) => {
     const {settings} = useSettings();
     const {showToast} = useToast();
     const {t} = useTranslation();
+    const platform = useContext(PlatformCapabilitiesContext);
     const [activeConnectionId, setActiveConnectionId] = useState<string | null>(null);
     const [openConnectionIds, setOpenConnectionIds] = useState<string[]>([]);
     const [connectionDataMap, setConnectionDataMap] = useState<Record<string, ConnectionData>>({});
@@ -1404,6 +1408,28 @@ export const DatabaseProvider = ({children}: {children: ReactNode}) => {
 
     const connect = async (connectionId: string, options?: {activate?: boolean}) => {
         const activate = options?.activate !== false;
+        // Switching VPN cuts off open connections that use another one; ask first.
+        const target = connections.find((c) => c.id === connectionId);
+        if (target && platform && !openConnectionIds.includes(connectionId)) {
+            const others = vpnSwitchConflicts(
+                target,
+                connections.filter((c) => openConnectionIds.includes(c.id)),
+            );
+            if (
+                others.length > 0 &&
+                !(await confirmPlatformDialog(
+                    platform,
+                    t('newConnection.vpn.switchMessage', {
+                        name: target.name,
+                        target: target.params.vpn_target,
+                        others: others.map((c) => c.name).join(', '),
+                    }),
+                    {title: t('newConnection.vpn.switchTitle'), kind: 'warning'},
+                ))
+            ) {
+                return;
+            }
+        }
         const attempt = Symbol(connectionId);
         connectionAttemptsRef.current.set(connectionId, attempt);
         const isCurrentAttempt = () => connectionAttemptsRef.current.get(connectionId) === attempt;

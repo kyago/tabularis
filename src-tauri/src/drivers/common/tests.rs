@@ -1727,12 +1727,18 @@ mod unknown_srid_marker_tests {
         // what carries it.
         assert!(full_type_has_unknown_srid("point SRID unknown "));
         assert!(full_type_has_unknown_srid("point SRID unknown\t"));
-        assert_eq!(full_type_without_unknown_srid("point SRID unknown "), "point");
+        assert_eq!(
+            full_type_without_unknown_srid("point SRID unknown "),
+            "point"
+        );
     }
 
     #[test]
     fn the_marker_is_stripped_before_a_statement() {
-        assert_eq!(full_type_without_unknown_srid("point SRID unknown"), "point");
+        assert_eq!(
+            full_type_without_unknown_srid("point SRID unknown"),
+            "point"
+        );
         assert_eq!(
             full_type_without_unknown_srid("point SRID unknown"),
             "point".to_string()
@@ -1742,7 +1748,10 @@ mod unknown_srid_marker_tests {
             full_type_without_unknown_srid("point SRID 4326"),
             "point SRID 4326"
         );
-        assert_eq!(full_type_without_unknown_srid("varchar(255)"), "varchar(255)");
+        assert_eq!(
+            full_type_without_unknown_srid("varchar(255)"),
+            "varchar(255)"
+        );
     }
 
     #[test]

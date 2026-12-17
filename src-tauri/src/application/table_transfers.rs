@@ -851,7 +851,10 @@ fn fallback_column_definitions(columns: &[TableColumn]) -> Vec<ColumnDefinition>
         .map(|column| ColumnDefinition {
             name: column.name.clone(),
             data_type: crate::drivers::common::full_type_without_unknown_srid(
-                column.full_type.as_deref().unwrap_or(column.data_type.as_str()),
+                column
+                    .full_type
+                    .as_deref()
+                    .unwrap_or(column.data_type.as_str()),
             ),
             is_nullable: column.is_nullable,
             is_pk: column.is_pk,

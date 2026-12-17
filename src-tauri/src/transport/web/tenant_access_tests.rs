@@ -149,6 +149,7 @@ impl DatabaseDriver for FakeTenantDriver {
         Ok(vec![TableInfo {
             name: "users".into(),
             comment: None,
+            size_bytes: None,
         }])
     }
 

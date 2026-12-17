@@ -1796,7 +1796,28 @@
     "defaultDatabase": "Default database",
     "defaultDatabaseHint": "New query tabs use this database. If you remove it from the selection, the next selected database becomes the default.",
     "selectDatabasesHint": "Select the databases to include in this connection.",
-    "loadDatabasesHint": "Click Load Databases to fetch available databases."
+    "loadDatabasesHint": "Click Load Databases to fetch available databases.",
+    "vpn": {
+      "title": "VPN",
+      "description": "Bring this VPN up before connecting. Only one VPN runs at a time, so switching drops other connections that use a different VPN.",
+      "kind": "VPN type",
+      "kindNone": "None",
+      "kindTailscale": "Tailscale profile",
+      "kindSystem": "macOS VPN service",
+      "kindCommand": "Custom command",
+      "target_tailscale": "Profile (ID, tailnet or account)",
+      "target_system": "VPN service name",
+      "target_command": "Start command",
+      "targetPlaceholder_tailscale": "ID from `tailscale switch --list`",
+      "targetPlaceholder_system": "Name from `scutil --nc list`",
+      "targetPlaceholder_command": "open -a 'OpenVPN Connect'",
+      "check": "Connected check (exits 0 when up)",
+      "hint_tailscale": "Runs `tailscale switch <profile>` and `tailscale up`, then waits up to 30 s.",
+      "hint_system": "Runs `scutil --nc start`, then waits up to 30 s for Connected. Works for the WireGuard app and built-in VPNs.",
+      "hint_command": "Runs in /bin/sh. Without a check the command is trusted to bring the VPN up. Imported connections drop custom commands.",
+      "switchTitle": "Switch VPN?",
+      "switchMessage": "Connecting to {{name}} switches the VPN to {{target}}. These open connections use another VPN and will stop working: {{others}}"
+    }
   },
   "sshConnections": {
     "title": "SSH Connections",

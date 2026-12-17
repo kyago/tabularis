@@ -189,10 +189,7 @@ fn save_and_load_results_round_trip() {
     let root = temporary.path();
 
     write_results_in(root, CONNECTION_ID, "nb_a", r#"{"version":1,"cells":{}}"#).unwrap();
-    assert!(root
-        .join(CONNECTION_ID)
-        .join("nb_a.results.json")
-        .exists());
+    assert!(root.join(CONNECTION_ID).join("nb_a.results.json").exists());
     let loaded = load_results_in(root, CONNECTION_ID, "nb_a").unwrap();
     assert_eq!(loaded.as_deref(), Some(r#"{"version":1,"cells":{}}"#));
 }
