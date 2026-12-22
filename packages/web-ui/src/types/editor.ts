@@ -1,9 +1,10 @@
 import type {ForeignKey} from './schema';
 import type {ColumnSource} from './plugins';
 import type {OrderByClause, WhereCondition} from '@/utils/visualQuery';
-import type {GridHistory} from '@/utils/gridUndo';
+import type {GridHistory, PendingOriginalValuesMap} from '@/utils/gridUndo';
 import type {FilterCombinator, StructuredFilter} from '@/utils/filterBar';
 import type {LinkedFileRef} from './linkedFolders';
+import type {TransactionMode} from '@/utils/transactionMode';
 
 export type {ForeignKey};
 
@@ -146,6 +147,8 @@ export interface Tab {
     connectionId: string;
     flowState?: FlowState;
     pendingChanges?: Record<string, {pkOriginalValue: unknown; changes: Record<string, unknown>}>;
+    /** Pre-edit column values captured per serialized row key for conflict detection. */
+    pendingOriginalValues?: PendingOriginalValuesMap;
     gridHistory?: GridHistory;
     pendingDeletions?: Record<string, unknown>; // Map of stringified PK -> original PK value
     pendingInsertions?: Record<string, PendingInsertion>; // Map of tempId -> pending insertion
@@ -183,6 +186,8 @@ export interface Tab {
     sourceFileLink?: LinkedFileRef;
     /** Pinned tabs come first in the tab bar, and bulk close actions skip them. */
     pinned?: boolean;
+    /** The console's own commit mode; unset follows the connection. */
+    transactionMode?: TransactionMode;
 }
 
 export interface EditorPreferences {

@@ -449,6 +449,63 @@ mod row_modes {
         );
     }
 
+    /// `items` with a nullable `price`, and an import of (org, code, price)
+    /// that leaves out `name`, which is NOT NULL without a default (#1916).
+    async fn import_without_name(
+        mode: RowMode,
+        codes: [&str; 2],
+    ) -> (
+        Result<ClipboardImportResult, String>,
+        Vec<(String, String)>,
+        i64,
+    ) {
+        let (params, _file) = items().await;
+        crate::drivers::sqlite::execute_in_transaction(
+            &params,
+            &["ALTER TABLE items ADD COLUMN price INTEGER".into()],
+        )
+        .await
+        .unwrap();
+        let rows = codes.map(|code| [Some("1"), Some(code), Some("5")]);
+        let mut req = import(mode, rows.to_vec());
+        req.columns[2] = column("price", "INTEGER");
+        let result = run(&params, &req).await;
+        let priced = crate::drivers::sqlite::execute_query(
+            &params,
+            "SELECT COUNT(*) FROM items WHERE price = 5",
+            None,
+            1,
+        )
+        .await
+        .unwrap();
+        let priced = priced.rows[0][0].as_i64().unwrap();
+        (result, table(&params).await, priced)
+    }
+
+    #[tokio::test]
+    async fn existing_rows_are_written_without_a_value_for_a_required_column() {
+        let old = pairs(&[("a", "Old A"), ("c", "Old C")]);
+
+        let (result, rows, priced) = import_without_name(RowMode::Skip, ["a", "c"]).await;
+        assert_eq!(counts(&result.unwrap()), (0, 0, 2));
+        assert_eq!((rows, priced), (old.clone(), 0));
+
+        let (result, rows, priced) = import_without_name(RowMode::Upsert, ["a", "c"]).await;
+        assert_eq!(counts(&result.unwrap()), (0, 2, 0));
+        assert_eq!((rows, priced), (old, 2));
+    }
+
+    #[tokio::test]
+    async fn a_new_row_without_a_required_column_fails_the_whole_batch() {
+        for mode in [RowMode::Skip, RowMode::Upsert] {
+            let (result, rows, priced) = import_without_name(mode, ["a", "b"]).await;
+            let error = result.unwrap_err();
+            assert!(error.contains("NOT NULL"), "{mode:?}: {error}");
+            assert_eq!(rows, pairs(&[("a", "Old A"), ("c", "Old C")]), "{mode:?}");
+            assert_eq!(priced, 0, "{mode:?}");
+        }
+    }
+
     /// The update-then-insert statements that drivers without a native upsert
     /// get, run on SQLite: the same rows come out as with ON CONFLICT.
     #[tokio::test]
@@ -512,5 +569,169 @@ mod row_modes {
                 .unwrap();
             assert_eq!(table(&params).await, pairs(&want), "{mode:?}");
         }
+    }
+}
+
+mod new_tables {
+    use super::*;
+    use crate::drivers::driver_trait::DatabaseDriver;
+    use crate::drivers::sqlite::SqliteDriver;
+    use crate::models::{ConnectionParams, DatabaseSelection};
+
+    /// An import that creates `prices (sku TEXT NOT NULL, price REAL NOT NULL)`.
+    fn prices_import(rows: Vec<[Option<&str>; 2]>) -> ClipboardImportRequest {
+        ClipboardImportRequest {
+            connection_id: "c1".into(),
+            table_name: "prices".into(),
+            schema: None,
+            columns: vec![column("sku", "TEXT"), column("price", "REAL")],
+            rows: rows
+                .into_iter()
+                .map(|row| row.map(|cell| cell.map(String::from)).to_vec())
+                .collect(),
+            create_table: true,
+            if_exists: IfExistsStrategy::Fail,
+            add_columns: Vec::new(),
+            row_mode: RowMode::Insert,
+            key_columns: Vec::new(),
+        }
+    }
+
+    /// An empty SQLite file with the table `req` creates, made by the driver's own SQL.
+    async fn database_with_new_table(
+        req: &ClipboardImportRequest,
+    ) -> (ConnectionParams, tempfile::NamedTempFile) {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let params = ConnectionParams {
+            driver: "sqlite".to_string(),
+            database: DatabaseSelection::Single(file.path().to_str().unwrap().to_string()),
+            ..Default::default()
+        };
+        let create = SqliteDriver::new()
+            .get_create_table_sql(&req.table_name, req.columns.clone(), None)
+            .await
+            .unwrap();
+        crate::drivers::sqlite::execute_in_transaction(&params, &create)
+            .await
+            .unwrap();
+        (params, file)
+    }
+
+    async fn fill(
+        params: &ConnectionParams,
+        req: &ClipboardImportRequest,
+    ) -> Result<ClipboardImportResult, String> {
+        fill_new_table(&SqliteDriver::new(), params, req, None, "\"prices\"", "\"").await
+    }
+
+    async fn tables(params: &ConnectionParams) -> Vec<String> {
+        let result = crate::drivers::sqlite::execute_query(
+            params,
+            "SELECT name FROM sqlite_master WHERE type = 'table'",
+            None,
+            1,
+        )
+        .await
+        .unwrap();
+        result
+            .rows
+            .iter()
+            .map(|r| r[0].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_failed_insert_drops_the_table_the_import_created() {
+        let req = prices_import(vec![
+            [Some("KB-101"), Some("89.90")],
+            [Some("KB-102"), None],
+        ]);
+        let (params, _file) = database_with_new_table(&req).await;
+        let error = fill(&params, &req).await.unwrap_err();
+        assert!(error.contains("NOT NULL"), "{error}");
+        assert!(tables(&params).await.is_empty());
+    }
+
+    struct NoSecrets;
+
+    impl crate::runtime::secrets::RuntimeSecrets for NoSecrets {
+        fn get(&self, _: &str) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn delete(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    /// Runs `req` through the import entry point, on `params` saved as connection `c1`.
+    async fn import_on_saved_connection(
+        params: &ConnectionParams,
+        req: ClipboardImportRequest,
+    ) -> Result<ClipboardImportResult, String> {
+        crate::drivers::registry::register_driver(SqliteDriver::new()).await;
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = crate::runtime::RuntimeContext::new(
+            std::sync::Arc::new(crate::runtime::paths::FixedRuntimePaths::new(
+                dir.path().into(),
+                dir.path().into(),
+            )),
+            std::sync::Arc::new(crate::runtime::events::NoopRuntimeEvents),
+            std::sync::Arc::new(NoSecrets),
+        );
+        std::fs::write(
+            runtime.paths.connections_file(),
+            serde_json::to_vec(&serde_json::json!([
+                {"id": "c1", "name": "Prices", "params": params}
+            ]))
+            .unwrap(),
+        )
+        .unwrap();
+        import_with_runtime(&runtime, None, req).await
+    }
+
+    fn empty_database() -> (ConnectionParams, tempfile::NamedTempFile) {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let params = ConnectionParams {
+            driver: "sqlite".to_string(),
+            database: DatabaseSelection::Single(file.path().to_str().unwrap().to_string()),
+            ..Default::default()
+        };
+        (params, file)
+    }
+
+    #[tokio::test]
+    async fn an_import_that_creates_a_table_and_fails_leaves_no_table() {
+        let (params, _file) = empty_database();
+        let req = prices_import(vec![
+            [Some("KB-101"), Some("89.90")],
+            [Some("KB-102"), None],
+        ]);
+        let error = import_on_saved_connection(&params, req).await.unwrap_err();
+        assert!(error.ends_with("; the new table was dropped"), "{error}");
+        assert!(tables(&params).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_import_into_an_existing_table_that_fails_keeps_the_table() {
+        let mut req = prices_import(vec![[Some("KB-102"), None]]);
+        let (params, _file) = database_with_new_table(&req).await;
+        req.create_table = false;
+        let error = import_on_saved_connection(&params, req).await.unwrap_err();
+        assert!(error.contains("NOT NULL"), "{error}");
+        assert!(!error.contains("dropped"), "{error}");
+        assert_eq!(tables(&params).await, ["prices"]);
+    }
+
+    #[tokio::test]
+    async fn a_successful_insert_keeps_the_new_table_and_its_rows() {
+        let req = prices_import(vec![[Some("KB-101"), Some("89.90")]]);
+        let (params, _file) = database_with_new_table(&req).await;
+        let result = fill(&params, &req).await.unwrap();
+        assert_eq!(result.rows_inserted, 1);
+        assert!(result.table_created);
+        assert_eq!(tables(&params).await, ["prices"]);
     }
 }

@@ -1,8 +1,10 @@
+import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {DataGrid} from '@/components/ui/DataGrid';
 import {ErrorDisplay} from '@/components/ui/ErrorDisplay';
 import type {QueryResult} from '@/types/editor';
-import type {CellChartConfig, CellKpiConfig} from '@/types/notebook';
+import type {CellChartConfig, CellKpiConfig, RowCountCheck} from '@/types/notebook';
+import {getRowCountCheckState} from '@/utils/notebookRowCountCheck';
 import {canRenderChart, buildDefaultChartConfig} from '@/utils/notebookChart';
 import {buildDefaultKpiConfig} from '@/utils/notebookKpi';
 import {ResultToolbar} from './ResultToolbar';
@@ -10,6 +12,7 @@ import {ResizeHandle} from './ResizeHandle';
 import {CellChart} from './CellChart';
 import {CellKpi} from './CellKpi';
 import {CellSectionHeader} from './CellSectionHeader';
+import {RowCountCheckSection} from './RowCountCheckSection';
 
 interface SqlCellResultProps {
     result: QueryResult | null;
@@ -29,6 +32,15 @@ interface SqlCellResultProps {
     onKpiConfigChange?: (config: CellKpiConfig | null) => void;
     isKpiVisible?: boolean;
     onToggleKpiVisible?: (visible: boolean) => void;
+    rowCountCheck?: RowCountCheck | null;
+    /** The cell's SQL, to tell an empty result set from a statement without one. */
+    sql?: string;
+    onRowCountCheckChange?: (check: RowCountCheck | null) => void;
+    isDisabled?: boolean;
+    /** The output no longer matches the cell's SQL or the notebook parameters. */
+    isOutdated?: boolean;
+    /** A referenced cell loaded only part of its rows. */
+    isInputPartial?: boolean;
 }
 
 export function SqlCellResult({
@@ -49,9 +61,17 @@ export function SqlCellResult({
     onKpiConfigChange,
     isKpiVisible,
     onToggleKpiVisible,
+    rowCountCheck,
+    sql = '',
+    onRowCountCheckChange,
+    isDisabled,
+    isOutdated,
+    isInputPartial,
 }: SqlCellResultProps) {
     const {t} = useTranslation();
     const height = resultHeight ?? 300;
+    // Kept here: the section unmounts while the cell runs, this component does not.
+    const [checkOpen, setCheckOpen] = useState(false);
     // Like charts, a KPI defaults to visible when a configuration was saved.
     const kpiVisible = isKpiVisible ?? !!kpiConfig;
 
@@ -86,6 +106,29 @@ export function SqlCellResult({
             </>
         ) : null;
 
+    // Shown once there is output to judge, or when a check is already set.
+    const checkSection =
+        onRowCountCheckChange && (rowCountCheck || result || error) ? (
+            <RowCountCheckSection
+                check={rowCountCheck ?? null}
+                state={
+                    rowCountCheck
+                        ? getRowCountCheckState(rowCountCheck, {
+                              sql,
+                              result,
+                              error,
+                              isDisabled,
+                              outdated: isOutdated,
+                              partialInput: isInputPartial,
+                          })
+                        : null
+                }
+                onChange={onRowCountCheckChange}
+                open={checkOpen}
+                onToggle={() => setCheckOpen((open) => !open)}
+            />
+        ) : null;
+
     if (isLoading) {
         return (
             <div
@@ -104,12 +147,20 @@ export function SqlCellResult({
                 <div className="min-w-0 max-w-full max-h-[120px] overflow-auto border-t border-default">
                     <ErrorDisplay error={error} t={t} />
                 </div>
+                {checkSection}
                 {kpiSection(false)}
             </>
         );
     }
 
-    if (!result) return kpiSection(false);
+    if (!result) {
+        return (
+            <>
+                {checkSection}
+                {kpiSection(false)}
+            </>
+        );
+    }
 
     const chartCapable = canRenderChart(result);
     // Charts default to visible when a config was previously saved, preserving
@@ -129,6 +180,7 @@ export function SqlCellResult({
 
     return (
         <>
+            {checkSection}
             <CellSectionHeader
                 label={t('editor.notebook.sectionResults')}
                 collapsed={!!isResultCollapsed}

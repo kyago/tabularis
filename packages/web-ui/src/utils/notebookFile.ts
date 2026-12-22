@@ -7,6 +7,7 @@ import {
 import {generateCellId} from './notebook';
 import {isParamType, normalizeParam, validateParamName} from './notebookParams';
 import {sanitizeKpiConfig} from './notebookKpi';
+import {sanitizeRowCountCheck} from './notebookRowCountCheck';
 import {sanitizeChartConfig} from './notebookChart';
 import {findAliasProblems} from './notebookAlias';
 
@@ -110,6 +111,7 @@ export function serializeNotebook(
             ...(c.isQueryPlanVisible != null ? {isQueryPlanVisible: c.isQueryPlanVisible} : {}),
             ...(c.includeInReport === false ? {includeInReport: false} : {}),
             ...(c.reportSpan ? {reportSpan: c.reportSpan} : {}),
+            ...(c.type === 'sql' && c.rowCountCheck ? {rowCountCheck: c.rowCountCheck} : {}),
         })),
         ...(params && params.length > 0 ? {params} : {}),
         ...(stopOnError ? {stopOnError} : {}),
@@ -217,6 +219,11 @@ export function deserializeNotebook(
                           ? false
                           : undefined,
                 reportSpan: sanitizeReportSpan(cellRaw.reportSpan, cellRaw.reportWidth),
+                // Files written before row count checks have none: no check.
+                rowCountCheck:
+                    c.type === 'sql'
+                        ? (sanitizeRowCountCheck(cellRaw.rowCountCheck) ?? undefined)
+                        : undefined,
                 result: null,
                 error: undefined,
                 executionTime: null,

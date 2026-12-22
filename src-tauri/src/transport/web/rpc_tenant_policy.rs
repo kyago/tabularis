@@ -100,6 +100,9 @@ pub(super) fn access(command: RpcCommand) -> TenantAccess {
         | RpcCommand::WriteSqlFile => TenantAccess::DenyFailClosed,
         RpcCommand::Theme(cmd) => theme_access(cmd),
         RpcCommand::HostSettings(cmd) => host_settings_access(cmd),
+        // The team share works on the host's files and keychain: never for a
+        // tenant.
+        RpcCommand::TeamShare(_) => TenantAccess::DenyFailClosed,
         RpcCommand::UiState(cmd) => ui_state_access(cmd),
         RpcCommand::Connection(cmd) => connection_access(cmd),
         RpcCommand::ConnectionFiles(cmd) => connection_files_access(cmd),
@@ -294,7 +297,8 @@ fn ai_access(cmd: AiRpcCommand) -> TenantAccess {
         | AiRpcCommand::GetSessionEvents
         | AiRpcCommand::ClearActivity
         | AiRpcCommand::ListPendingApprovals
-        | AiRpcCommand::DecidePendingApproval => TenantAccess::DenyFailClosed,
+        | AiRpcCommand::DecidePendingApproval
+        | AiRpcCommand::PreviewPendingApproval => TenantAccess::DenyFailClosed,
     }
 }
 
@@ -343,6 +347,7 @@ fn database_object_access(cmd: DatabaseObjectRpcCommand) -> TenantAccess {
         | DatabaseObjectRpcCommand::DropDbUser
         | DatabaseObjectRpcCommand::SetDbUserPassword
         | DatabaseObjectRpcCommand::ListServerSessions
+        | DatabaseObjectRpcCommand::ListServerSessionWaits
         | DatabaseObjectRpcCommand::CancelServerSession
         | DatabaseObjectRpcCommand::TerminateServerSession => {
             TenantAccess::ConnectionScoped(ScopeKind::ConnectionOnly)
@@ -383,6 +388,9 @@ fn database_object_access(cmd: DatabaseObjectRpcCommand) -> TenantAccess {
 fn query_access(cmd: QueryRpcCommand) -> TenantAccess {
     match cmd {
         QueryRpcCommand::ReleaseSession
+        | QueryRpcCommand::CommitSession
+        | QueryRpcCommand::RollbackSession
+        | QueryRpcCommand::OpenTransactions
         | QueryRpcCommand::GetServerNow
         | QueryRpcCommand::CancelTransactionalBatch => {
             TenantAccess::ConnectionScoped(ScopeKind::ConnectionOnly)
@@ -419,6 +427,7 @@ fn tunnel_access(cmd: TunnelRpcCommand) -> TenantAccess {
         | TunnelRpcCommand::UpdateSshConnection
         | TunnelRpcCommand::DeleteSshConnection
         | TunnelRpcCommand::TestSshConnection
+        | TunnelRpcCommand::ListDockerContainers
         | TunnelRpcCommand::RespondSshAskpass
         | TunnelRpcCommand::GetK8sConnections
         | TunnelRpcCommand::SaveK8sConnection
@@ -648,6 +657,8 @@ fn decode_raw_targets(
                 super::decode_query_command(cmd, body).map_err(InvocationError::InvalidPayload)?;
             Ok(match decoded {
                 QueryCommand::ReleaseSession { connection_id, .. }
+                | QueryCommand::EndTransaction { connection_id, .. }
+                | QueryCommand::OpenTransactions { connection_id }
                 | QueryCommand::GetServerNow { connection_id }
                 | QueryCommand::CancelTransactionalBatch { connection_id, .. } => {
                     vec![RawTarget::connection_only(connection_id)]
@@ -897,6 +908,7 @@ fn decode_raw_targets(
                 | DatabaseObjectCommand::DropDbUser { connection_id, .. }
                 | DatabaseObjectCommand::SetDbUserPassword { connection_id, .. }
                 | DatabaseObjectCommand::ListServerSessions { connection_id }
+                | DatabaseObjectCommand::ListServerSessionWaits { connection_id }
                 | DatabaseObjectCommand::CancelServerSession { connection_id, .. }
                 | DatabaseObjectCommand::TerminateServerSession { connection_id, .. } => {
                     vec![RawTarget::connection_only(connection_id)]

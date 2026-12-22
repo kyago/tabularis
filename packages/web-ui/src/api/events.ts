@@ -4,6 +4,7 @@ import type {AuthorizationLevel, TableTransferStatus} from './contract';
 import type {SshAskpassRequest} from '@/types/askpass';
 import type {RequestId} from './errors';
 import type {AiActivityEvent, PendingApproval} from '@/types/ai';
+import type {TeamShareStatus, TeamShareSyncReport} from '@/utils/teamShare';
 
 export interface EventDefinition<Payload, Authorization extends AuthorizationLevel> {
     readonly payload: Payload;
@@ -15,11 +16,25 @@ export type ConnectionLifecycleEvent =
     | {connectionId: string; state: 'reconnecting'}
     | {connectionId: string; state: 'reconnected'; releasedSessions: number};
 
+/** A tab's transaction, and its statements waiting for a commit. */
+export interface TabTransactionStateEvent {
+    session_id: string;
+    connection_id: string;
+    in_transaction: boolean;
+    pending_statements: number;
+}
+
+/** A Manual commit transaction the host ended on its own. */
+export interface TabTransactionEndedEvent {
+    session_id: string;
+    connection_id: string;
+    reason: 'idle';
+    idle_minutes: number;
+}
+
 export interface EventMap {
-    'session-transaction-state': EventDefinition<
-        {session_id: string; in_transaction: boolean},
-        'database'
-    >;
+    'session-transaction-state': EventDefinition<TabTransactionStateEvent, 'database'>;
+    'session-transaction-ended': EventDefinition<TabTransactionEndedEvent, 'database'>;
     'connection-test-progress': EventDefinition<ConnectionTestProgressPayload, 'database'>;
     'connection-health-failed': EventDefinition<{connectionId: string; error: string}, 'database'>;
     'connection-lifecycle': EventDefinition<ConnectionLifecycleEvent, 'database'>;
@@ -94,6 +109,10 @@ export interface EventMap {
     'tabularis://plugin-installed': EventDefinition<{slug: string}, 'session'>;
     /** Desktop-only: files are waiting in `consume_pending_data_files`. */
     'tabularis://open-data-files': EventDefinition<null, 'local-admin'>;
+    'team-share-synced': EventDefinition<TeamShareSyncReport, 'local-admin'>;
+    /** `explicit` when the user asked for the shared connection (edit, export, duplicate). */
+    'team-share-locked': EventDefinition<{explicit?: boolean} | null, 'local-admin'>;
+    'team-share-status': EventDefinition<TeamShareStatus, 'local-admin'>;
 }
 
 export type EventName = keyof EventMap;
@@ -121,6 +140,7 @@ export interface EventSubscriber {
 /** Runtime counterpart of the event contract, checked against every event's authorization. */
 export const EVENT_AUTHORIZATION = {
     'session-transaction-state': 'database',
+    'session-transaction-ended': 'database',
     'connection-test-progress': 'database',
     'connection-health-failed': 'database',
     'connection-lifecycle': 'database',
@@ -146,4 +166,7 @@ export const EVENT_AUTHORIZATION = {
     'tabularis://ai-providers-changed': 'session',
     'tabularis://plugin-installed': 'session',
     'tabularis://open-data-files': 'local-admin',
+    'team-share-synced': 'local-admin',
+    'team-share-locked': 'local-admin',
+    'team-share-status': 'local-admin',
 } satisfies {[K in EventName]: EventAuthorization<K>};

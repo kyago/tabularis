@@ -240,6 +240,7 @@ impl WebEventBus {
             | "batch-statement-complete"
             | "transactional-batch-progress"
             | "session-transaction-state"
+            | "session-transaction-ended"
             | "query-status"
             | "query-cancelled"
             | "dump_progress"
@@ -263,7 +264,10 @@ impl WebEventBus {
             "update-progress"
             | "update-installing"
             | "server://lifecycle"
-            | "tabularis://open-data-files" => Some(AuthorizationLevel::LocalAdmin),
+            | "tabularis://open-data-files"
+            | "team-share-synced"
+            | "team-share-locked"
+            | "team-share-status" => Some(AuthorizationLevel::LocalAdmin),
             _ => None,
         }
     }

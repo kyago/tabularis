@@ -13,6 +13,7 @@ use crate::application::{
     plugins::PluginCommand,
     productivity::ProductivityCommand,
     queries::QueryCommand,
+    query_sessions::TransactionEnd,
     records::RecordCommand,
     secret_redaction::SecretRedactor,
     tunnels::TunnelCommand,
@@ -49,9 +50,9 @@ mod tenant_policy;
 #[path = "rpc_host_commands.rs"]
 mod host_commands;
 use host_commands::{
-    decode_host_settings_command, decode_theme_command, decode_ui_state_command,
-    HostSettingsRpcCommand, ReadSqlFileRequest, ThemeRpcCommand, UiStateRpcCommand,
-    WriteSqlFileRequest,
+    decode_host_settings_command, decode_team_share_command, decode_theme_command,
+    decode_ui_state_command, HostSettingsRpcCommand, ReadSqlFileRequest, TeamShareRpcCommand,
+    ThemeRpcCommand, UiStateRpcCommand, WriteSqlFileRequest,
 };
 
 pub const RPC_DEADLINE_HEADER_NAME: &str = "x-tabularis-deadline-ms";
@@ -191,6 +192,7 @@ enum RpcCommand {
     WriteSqlFile,
     Theme(ThemeRpcCommand),
     HostSettings(HostSettingsRpcCommand),
+    TeamShare(TeamShareRpcCommand),
     UiState(UiStateRpcCommand),
     Connection(ConnectionRpcCommand),
     ConnectionFiles(ConnectionFilesRpcCommand),
@@ -287,6 +289,7 @@ enum AiRpcCommand {
     ClearActivity,
     ListPendingApprovals,
     DecidePendingApproval,
+    PreviewPendingApproval,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -397,6 +400,9 @@ enum PersistenceRpcCommand {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum QueryRpcCommand {
     ReleaseSession,
+    CommitSession,
+    RollbackSession,
+    OpenTransactions,
     Execute,
     PluginReadOnly,
     ExecuteBatch,
@@ -461,6 +467,7 @@ enum DatabaseObjectRpcCommand {
     SetDbUserPassword,
     ApplyDbUserPrivileges,
     ListServerSessions,
+    ListServerSessionWaits,
     CancelServerSession,
     TerminateServerSession,
 }
@@ -496,6 +503,7 @@ enum TunnelRpcCommand {
     UpdateSshConnection,
     DeleteSshConnection,
     TestSshConnection,
+    ListDockerContainers,
     RespondSshAskpass,
     GetK8sConnections,
     SaveK8sConnection,
@@ -661,6 +669,13 @@ struct AiApprovalDecisionRequest {
     approval_id: String,
     decision: String,
     reason: Option<String>,
+    edited_query: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AiApprovalPreviewRequest {
+    approval_id: String,
     edited_query: Option<String>,
 }
 
@@ -1259,6 +1274,8 @@ struct ExecuteQueryRequest {
     page: Option<u32>,
     schema: Option<String>,
     session_id: Option<String>,
+    #[serde(default)]
+    manual_commit: bool,
     database: Option<String>,
 }
 
@@ -1293,6 +1310,8 @@ struct ExecuteQueryBatchRequest {
     schema: Option<String>,
     batch_id: Option<String>,
     session_id: Option<String>,
+    #[serde(default)]
+    manual_commit: bool,
     database: Option<String>,
 }
 
@@ -1369,6 +1388,8 @@ struct UpdateRecordRequest {
     pk_map: std::collections::HashMap<String, Value>,
     col_name: String,
     new_val: Value,
+    #[serde(default)]
+    expected_values: Option<std::collections::HashMap<String, Value>>,
     schema: Option<String>,
     database: Option<String>,
 }
@@ -1420,6 +1441,7 @@ struct SaveConnectionRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct UpdateConnectionRequest {
     id: String,
+    expected_connection: Option<Value>,
     name: String,
     params: ConnectionParams,
     plugin_secret_changes: Option<crate::plugin_secrets::PluginSecretChanges>,
@@ -1571,6 +1593,13 @@ struct TestSshRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ListDockerContainersRequest {
+    #[serde(default)]
+    ssh: Option<SshTestParams>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct AskpassResponseRequest {
     id: u64,
     response: Option<String>,
@@ -1594,6 +1623,8 @@ struct UpdateK8sRequest {
 struct K8sOptionsRequest {
     kubectl_path: Option<String>,
     kubeconfig_path: Option<String>,
+    #[serde(default)]
+    ssh: Option<crate::application::tunnels::K8sSshRoute>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1603,6 +1634,8 @@ struct TestK8sRequest {
     namespace: String,
     kubectl_path: Option<String>,
     kubeconfig_path: Option<String>,
+    #[serde(default)]
+    ssh: Option<crate::application::tunnels::K8sSshRoute>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1611,6 +1644,8 @@ struct K8sContextRequest {
     context: String,
     kubectl_path: Option<String>,
     kubeconfig_path: Option<String>,
+    #[serde(default)]
+    ssh: Option<crate::application::tunnels::K8sSshRoute>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1621,6 +1656,8 @@ struct K8sResourcesRequest {
     resource_type: String,
     kubectl_path: Option<String>,
     kubeconfig_path: Option<String>,
+    #[serde(default)]
+    ssh: Option<crate::application::tunnels::K8sSshRoute>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1632,6 +1669,8 @@ struct K8sPortsRequest {
     resource_name: String,
     kubectl_path: Option<String>,
     kubeconfig_path: Option<String>,
+    #[serde(default)]
+    ssh: Option<crate::application::tunnels::K8sSshRoute>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2453,6 +2492,18 @@ impl RpcDispatcher {
                     .await
                     .map_err(InvocationError::Application)
             }
+            RpcCommand::TeamShare(command) => {
+                let command = decode_team_share_command(
+                    command,
+                    body,
+                    &self.access_policy.server_file_browser_roots,
+                )
+                .map_err(InvocationError::InvalidPayload)?;
+                self.application
+                    .execute_team_share_command(context, command)
+                    .await
+                    .map_err(InvocationError::Application)
+            }
             RpcCommand::UiState(command) => {
                 let command = decode_ui_state_command(command, body)
                     .map_err(InvocationError::InvalidPayload)?;
@@ -2522,6 +2573,7 @@ impl RpcCommand {
                 .or_else(|| WriteUnlockRpcCommand::parse(name).map(Self::WriteUnlock))
                 .or_else(|| ThemeRpcCommand::parse(name).map(Self::Theme))
                 .or_else(|| HostSettingsRpcCommand::parse(name).map(Self::HostSettings))
+                .or_else(|| TeamShareRpcCommand::parse(name).map(Self::TeamShare))
                 .or_else(|| UiStateRpcCommand::parse(name).map(Self::UiState)),
         }
     }
@@ -2690,6 +2742,11 @@ impl RpcCommand {
                 application_error_code: "HOST_SETTINGS_COMMAND_FAILED",
                 application_error_status: StatusCode::CONFLICT,
             },
+            Self::TeamShare(_) => CommandMetadata {
+                authorization: AuthorizationLevel::LocalAdmin,
+                application_error_code: "TEAM_SHARE_COMMAND_FAILED",
+                application_error_status: StatusCode::CONFLICT,
+            },
             Self::UiState(_) => CommandMetadata {
                 authorization: AuthorizationLevel::Session,
                 application_error_code: "UI_STATE_COMMAND_FAILED",
@@ -2805,6 +2862,7 @@ impl AiRpcCommand {
             "clear_ai_activity" => Self::ClearActivity,
             "list_pending_approvals" => Self::ListPendingApprovals,
             "decide_pending_approval" => Self::DecidePendingApproval,
+            "preview_pending_approval" => Self::PreviewPendingApproval,
             _ => return None,
         })
     }
@@ -3000,6 +3058,9 @@ impl QueryRpcCommand {
     fn parse(name: &str) -> Option<Self> {
         Some(match name {
             "release_query_session" => Self::ReleaseSession,
+            "commit_query_session" => Self::CommitSession,
+            "rollback_query_session" => Self::RollbackSession,
+            "get_open_transactions" => Self::OpenTransactions,
             "execute_query" => Self::Execute,
             "execute_plugin_read_only_query" => Self::PluginReadOnly,
             "execute_query_batch" => Self::ExecuteBatch,
@@ -3071,6 +3132,7 @@ impl DatabaseObjectRpcCommand {
             "set_db_user_password" => Self::SetDbUserPassword,
             "apply_db_user_privileges" => Self::ApplyDbUserPrivileges,
             "list_server_sessions" => Self::ListServerSessions,
+            "list_server_session_waits" => Self::ListServerSessionWaits,
             "cancel_server_session" => Self::CancelServerSession,
             "terminate_server_session" => Self::TerminateServerSession,
             _ => return None,
@@ -3130,6 +3192,7 @@ impl TunnelRpcCommand {
             "update_ssh_connection" => Self::UpdateSshConnection,
             "delete_ssh_connection" => Self::DeleteSshConnection,
             "test_ssh_connection" => Self::TestSshConnection,
+            "list_docker_containers" => Self::ListDockerContainers,
             "respond_ssh_askpass" => Self::RespondSshAskpass,
             "get_k8s_connections" => Self::GetK8sConnections,
             "save_k8s_connection" => Self::SaveK8sConnection,
@@ -3320,6 +3383,13 @@ fn decode_ai_command(command: AiRpcCommand, body: &[u8]) -> Result<AiCommand, St
                 approval_id: request.approval_id,
                 decision: request.decision,
                 reason: request.reason,
+                edited_query: request.edited_query,
+            }
+        }
+        AiRpcCommand::PreviewPendingApproval => {
+            let request: AiApprovalPreviewRequest = decode_payload(body)?;
+            AiCommand::PreviewPendingApproval {
+                approval_id: request.approval_id,
                 edited_query: request.edited_query,
             }
         }
@@ -4062,6 +4132,18 @@ fn decode_query_command(command: QueryRpcCommand, body: &[u8]) -> Result<QueryCo
                 query_session_id: request.session_id,
             }
         }
+        QueryRpcCommand::CommitSession | QueryRpcCommand::RollbackSession => {
+            let request: ReleaseQuerySessionRequest = decode_payload(body)?;
+            QueryCommand::EndTransaction {
+                connection_id: request.connection_id,
+                query_session_id: request.session_id,
+                end: if command == QueryRpcCommand::CommitSession {
+                    TransactionEnd::Commit
+                } else {
+                    TransactionEnd::Rollback
+                },
+            }
+        }
         QueryRpcCommand::Execute => {
             let request: ExecuteQueryRequest = decode_payload(body)?;
             QueryCommand::Execute {
@@ -4071,6 +4153,7 @@ fn decode_query_command(command: QueryRpcCommand, body: &[u8]) -> Result<QueryCo
                 page: request.page,
                 schema: request.schema,
                 query_session_id: request.session_id,
+                manual_commit: request.manual_commit,
                 database: request.database,
             }
         }
@@ -4091,6 +4174,7 @@ fn decode_query_command(command: QueryRpcCommand, body: &[u8]) -> Result<QueryCo
                 page: request.page,
                 schema: request.schema,
                 query_session_id: request.session_id,
+                manual_commit: request.manual_commit,
                 batch_id: request.batch_id,
                 database: request.database,
             }
@@ -4145,6 +4229,12 @@ fn decode_query_command(command: QueryRpcCommand, body: &[u8]) -> Result<QueryCo
                 connection_id: request.connection_id,
             }
         }
+        QueryRpcCommand::OpenTransactions => {
+            let request: ConnectionIdRequest = decode_payload(body)?;
+            QueryCommand::OpenTransactions {
+                connection_id: request.connection_id,
+            }
+        }
         QueryRpcCommand::PreviewDml => {
             let request: PreviewDmlChangesRequest = decode_payload(body)?;
             QueryCommand::PreviewDml {
@@ -4191,6 +4281,7 @@ fn decode_record_command(command: RecordRpcCommand, body: &[u8]) -> Result<Recor
                 pk_map: request.pk_map,
                 col_name: request.col_name,
                 new_val: request.new_val,
+                expected_values: request.expected_values,
                 schema: request.schema,
                 database: request.database,
             }
@@ -4551,6 +4642,12 @@ fn decode_database_object_command(
                 connection_id: request.connection_id,
             }
         }
+        DatabaseObjectRpcCommand::ListServerSessionWaits => {
+            let request: ConnectionIdRequest = decode_payload(body)?;
+            DatabaseObjectCommand::ListServerSessionWaits {
+                connection_id: request.connection_id,
+            }
+        }
         DatabaseObjectRpcCommand::CancelServerSession
         | DatabaseObjectRpcCommand::TerminateServerSession => {
             let request: ServerSessionTargetRequest = decode_payload(body)?;
@@ -4829,6 +4926,10 @@ fn decode_tunnel_command(command: TunnelRpcCommand, body: &[u8]) -> Result<Tunne
             let request: TestSshRequest = decode_payload(body)?;
             TunnelCommand::TestSshConnection { ssh: request.ssh }
         }
+        TunnelRpcCommand::ListDockerContainers => {
+            let request: ListDockerContainersRequest = decode_payload(body)?;
+            TunnelCommand::ListDockerContainers { ssh: request.ssh }
+        }
         TunnelRpcCommand::RespondSshAskpass => {
             let request: AskpassResponseRequest = decode_payload(body)?;
             TunnelCommand::RespondSshAskpass {
@@ -4861,12 +4962,14 @@ fn decode_tunnel_command(command: TunnelRpcCommand, body: &[u8]) -> Result<Tunne
                 context: request.context,
                 namespace: request.namespace,
                 options: k8s_options(request.kubectl_path, request.kubeconfig_path),
+                ssh: request.ssh,
             }
         }
         TunnelRpcCommand::GetK8sContexts => {
             let request: K8sOptionsRequest = decode_optional_payload(body)?;
             TunnelCommand::GetK8sContexts {
                 options: k8s_options(request.kubectl_path, request.kubeconfig_path),
+                ssh: request.ssh,
             }
         }
         TunnelRpcCommand::GetK8sNamespaces => {
@@ -4874,6 +4977,7 @@ fn decode_tunnel_command(command: TunnelRpcCommand, body: &[u8]) -> Result<Tunne
             TunnelCommand::GetK8sNamespaces {
                 context: request.context,
                 options: k8s_options(request.kubectl_path, request.kubeconfig_path),
+                ssh: request.ssh,
             }
         }
         TunnelRpcCommand::GetK8sResources => {
@@ -4883,6 +4987,7 @@ fn decode_tunnel_command(command: TunnelRpcCommand, body: &[u8]) -> Result<Tunne
                 namespace: request.namespace,
                 resource_type: request.resource_type,
                 options: k8s_options(request.kubectl_path, request.kubeconfig_path),
+                ssh: request.ssh,
             }
         }
         TunnelRpcCommand::GetK8sResourcePorts => {
@@ -4893,6 +4998,7 @@ fn decode_tunnel_command(command: TunnelRpcCommand, body: &[u8]) -> Result<Tunne
                 resource_type: request.resource_type,
                 resource_name: request.resource_name,
                 options: k8s_options(request.kubectl_path, request.kubeconfig_path),
+                ssh: request.ssh,
             }
         }
         TunnelRpcCommand::ValidateK8sPath => {
@@ -4972,6 +5078,7 @@ fn decode_connection_command(
             let request: UpdateConnectionRequest = decode_payload(body)?;
             ConnectionCommand::UpdateConnection {
                 id: request.id,
+                expected_connection: request.expected_connection,
                 name: request.name,
                 params: request.params,
                 plugin_secret_changes: request.plugin_secret_changes,

@@ -76,11 +76,16 @@ pub mod keychain_utils;
 pub mod keychain_utils_tests;
 pub mod log_commands;
 pub mod logger;
+pub mod managed;
 pub mod mcp;
 pub mod models;
 #[cfg(test)]
 pub mod models_tests;
 
+pub mod docker_relay;
+pub mod path_vars;
+#[cfg(test)]
+pub mod path_vars_tests;
 pub mod paths; // Added
 #[cfg(test)]
 pub mod paths_tests;
@@ -119,6 +124,8 @@ pub mod sql_file_tests;
 pub mod sqlite_database;
 #[cfg(test)]
 pub mod sqlite_database_tests;
+pub mod ssh_docker;
+pub mod ssh_k8s;
 pub mod ssh_socks5;
 pub mod ssh_tunnel;
 pub mod ssm_tunnel;
@@ -154,6 +161,7 @@ pub mod drivers {
     #[cfg(test)]
     pub mod driver_trait_tests;
     pub mod mysql;
+    pub mod pinned_sessions;
     pub mod registry;
     pub mod sql_dialect;
     #[cfg(test)]

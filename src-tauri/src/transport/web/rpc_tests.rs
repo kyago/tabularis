@@ -7,6 +7,26 @@ use axum::http::HeaderValue;
 use uuid::Uuid;
 
 #[test]
+fn update_connection_preserves_the_password_recovery_precondition() {
+    let expected =
+        serde_json::json!({"id":"saved-db", "params":{"driver":"postgresql","host":"db"}});
+    let payload = serde_json::json!({
+        "id":"saved-db", "name":"DB", "params":{"driver":"postgresql","database":"orders"},
+        "expectedConnection": expected
+    });
+    let command = decode_connection_command(
+        ConnectionRpcCommand::UpdateConnection,
+        None,
+        AuthorizationLevel::LocalAdmin,
+        &serde_json::to_vec(&payload).unwrap(),
+    )
+    .unwrap();
+    assert!(matches!(command, ConnectionCommand::UpdateConnection {
+        expected_connection: Some(snapshot), ..
+    } if snapshot == expected));
+}
+
+#[test]
 fn connection_rpc_preserves_missing_null_and_explicit_mcp_approval() {
     use crate::models::McpApprovalMode::WritesOnly;
 
@@ -568,6 +588,15 @@ impl ApplicationApi for FixtureApplication {
         self.record(context).await;
         Ok(Value::String(format!("{command:?}")))
     }
+
+    async fn execute_team_share_command(
+        &self,
+        context: ApplicationRequestContext,
+        command: crate::team_share::TeamShareCommand,
+    ) -> Result<Value, ApplicationError> {
+        self.record(context).await;
+        Ok(Value::String(format!("{command:?}")))
+    }
 }
 
 pub(super) fn json_headers() -> HeaderMap {
@@ -817,6 +846,7 @@ fn registers_ai_commands_with_explicit_authorization() {
         "clear_ai_activity",
         "list_pending_approvals",
         "decide_pending_approval",
+        "preview_pending_approval",
     ] {
         let command = RpcCommand::parse(name).unwrap_or_else(|| panic!("missing {name}"));
         assert_eq!(
@@ -1646,6 +1676,10 @@ async fn routes_database_object_commands_through_the_shared_application_api() {
             serde_json::json!({"connectionId": connection}),
         ),
         (
+            "list_server_session_waits",
+            serde_json::json!({"connectionId": connection}),
+        ),
+        (
             "cancel_server_session",
             serde_json::json!({"connectionId": connection, "sessionId": "42"}),
         ),
@@ -1828,6 +1862,10 @@ async fn routes_ai_commands_through_the_shared_application_api() {
         (
             "decide_pending_approval",
             serde_json::json!({"approvalId": "approval-1", "decision": "deny", "reason": "fixture"}),
+        ),
+        (
+            "preview_pending_approval",
+            serde_json::json!({"approvalId": "approval-1", "editedQuery": "DELETE FROM t"}),
         ),
     ];
 
@@ -2082,7 +2120,8 @@ async fn routes_data_editing_and_blob_commands_through_the_shared_application_ap
                 "table": "files",
                 "pkMap": {"id": 1},
                 "colName": "payload",
-                "newVal": "BLOB_UPLOAD_REF:4:application/octet-stream:00000000-0000-4000-8000-000000000000"
+                "newVal": "BLOB_UPLOAD_REF:4:application/octet-stream:00000000-0000-4000-8000-000000000000",
+                "expectedValues": {"name": "Alice"}
             }),
         ),
         (
@@ -2490,6 +2529,13 @@ fn registers_merged_host_commands_with_explicit_authorization() {
         ("set_storage_location", AuthorizationLevel::LocalAdmin),
         ("reset_storage_location", AuthorizationLevel::LocalAdmin),
         ("get_app_data_dir", AuthorizationLevel::LocalAdmin),
+        ("get_team_share_status", AuthorizationLevel::LocalAdmin),
+        ("setup_team_share", AuthorizationLevel::LocalAdmin),
+        ("unlock_team_share", AuthorizationLevel::LocalAdmin),
+        ("lock_team_share", AuthorizationLevel::LocalAdmin),
+        ("sync_team_share", AuthorizationLevel::LocalAdmin),
+        ("disable_team_share", AuthorizationLevel::LocalAdmin),
+        ("set_connections_shared", AuthorizationLevel::LocalAdmin),
         ("read_sql_file", AuthorizationLevel::LocalAdmin),
         ("write_sql_file", AuthorizationLevel::LocalAdmin),
         ("get_connection_metadata", AuthorizationLevel::Database),
@@ -2666,7 +2712,12 @@ async fn keeps_host_commands_behind_their_authorization_level() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::OK);
-    for command in ["import_theme", "set_proxy_password", "set_storage_location"] {
+    for command in [
+        "import_theme",
+        "set_proxy_password",
+        "set_storage_location",
+        "set_connections_shared",
+    ] {
         let response = dispatch_json(
             &dispatcher,
             command,
@@ -2755,6 +2806,10 @@ async fn confines_server_paths_for_sql_files_theme_archives_and_storage() {
             "inspect_storage_location",
             serde_json::json!({"path": "relative/folder"}),
         ),
+        (
+            "setup_team_share",
+            serde_json::json!({"path": outside.path().to_string_lossy(), "masterPassword": "pw"}),
+        ),
     ] {
         let response = dispatch_json(
             &dispatcher,
@@ -2793,6 +2848,31 @@ async fn rejects_server_paths_when_the_file_browser_is_disabled() {
     )
     .await;
     assert_ne!(response.status(), StatusCode::OK);
+}
+
+#[test]
+fn decodes_the_manual_commit_flag_of_editor_runs() {
+    for (name, payload) in [
+        (
+            "execute_query",
+            serde_json::json!({"connectionId":"db", "query":"UPDATE t SET a = 1", "sessionId":"tab", "manualCommit":true}),
+        ),
+        (
+            "execute_query_batch",
+            serde_json::json!({"connectionId":"db", "queries":["UPDATE t SET a = 1"], "sessionId":"tab", "manualCommit":true}),
+        ),
+    ] {
+        let command = decode_query_command(
+            QueryRpcCommand::parse(name).unwrap(),
+            &serde_json::to_vec(&payload).unwrap(),
+        )
+        .unwrap();
+        match command {
+            QueryCommand::Execute { manual_commit, .. }
+            | QueryCommand::ExecuteBatch { manual_commit, .. } => assert!(manual_commit, "{name}"),
+            _ => panic!("unexpected query command"),
+        }
+    }
 }
 
 #[test]
@@ -2850,6 +2930,35 @@ fn decodes_merged_database_commands_and_tab_sessions() {
             _ => panic!("unexpected query command"),
         }
     }
+    let command = decode_query_command(
+        QueryRpcCommand::parse("get_open_transactions").unwrap(),
+        br#"{"connectionId":"db"}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        command,
+        QueryCommand::OpenTransactions { connection_id } if connection_id == "db"
+    ));
+    for (name, expected) in [
+        ("commit_query_session", TransactionEnd::Commit),
+        ("rollback_query_session", TransactionEnd::Rollback),
+    ] {
+        let payload = serde_json::json!({"connectionId":"db", "sessionId":"tab"});
+        let command = decode_query_command(
+            QueryRpcCommand::parse(name).unwrap(),
+            &serde_json::to_vec(&payload).unwrap(),
+        )
+        .unwrap();
+        let QueryCommand::EndTransaction {
+            query_session_id,
+            end,
+            ..
+        } = command
+        else {
+            panic!("{name} must end the tab's transaction")
+        };
+        assert_eq!((query_session_id.as_str(), end), ("tab", expected));
+    }
     for (name, payload) in [
         ("get_data_types", serde_json::json!({"driver":"sqlite"})),
         (
@@ -2875,10 +2984,13 @@ fn decodes_merged_database_commands_and_tab_sessions() {
         )
         .unwrap();
     }
-    assert_eq!(
-        crate::transport::web::events::WebEventBus::authorization_for("session-transaction-state"),
-        Some(AuthorizationLevel::Database)
-    );
+    for event in ["session-transaction-state", "session-transaction-ended"] {
+        assert_eq!(
+            crate::transport::web::events::WebEventBus::authorization_for(event),
+            Some(AuthorizationLevel::Database),
+            "{event}"
+        );
+    }
 }
 
 fn connection_policy_payload(command: &str, params: Value) -> Value {
@@ -2907,6 +3019,11 @@ fn connection_policy_host_fields() -> Vec<(&'static str, Value)> {
         ("ssh_key_file", serde_json::json!("/host/key")),
         ("ssh_key_passphrase", serde_json::json!("passphrase")),
         ("ssh_allow_passphrase_prompt", serde_json::json!(true)),
+        ("docker_container", serde_json::json!("db")),
+        ("docker_compose_project", serde_json::json!("app")),
+        ("docker_compose_service", serde_json::json!("postgres")),
+        ("docker_network", serde_json::json!("backend")),
+        ("docker_relay", serde_json::json!("run")),
         ("k8s_enabled", serde_json::json!(true)),
         ("k8s_context", serde_json::json!("context")),
         ("k8s_namespace", serde_json::json!("default")),

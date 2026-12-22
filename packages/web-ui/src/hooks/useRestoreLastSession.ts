@@ -14,7 +14,12 @@ let attempted = false;
  * app run. Mounted by whatever stands at the connections route: the page, or
  * the hint that replaces it while the sidebar tree manages connections.
  */
-export function useRestoreLastSession(onConnecting?: (connectionId: string | null) => void) {
+export function useRestoreLastSession(
+    onConnecting?: (connectionId: string | null) => void,
+    // True once the user started a connection or opened an editor: from then
+    // on restore still connects but no longer drives the page.
+    isSuperseded: () => boolean = () => false,
+) {
     const client = useTabularisClient();
     const platform = usePlatformCapabilities();
     const {settings, isLoading: isSettingsLoading} = useSettings();
@@ -31,12 +36,14 @@ export function useRestoreLastSession(onConnecting?: (connectionId: string | nul
         if (connections.length === 0) return;
         if (settings.autoConnectLastConnection === false) return;
         attempted = true;
+        if (isSuperseded()) return;
         void (async () => {
             try {
                 const [openIds, activeId] = await Promise.all([
                     client.call('get_last_open_connections', undefined),
                     client.call('get_last_active_connection', undefined),
                 ]);
+                if (isSuperseded()) return;
                 const toRestore = (openIds ?? []).filter(
                     (id) => connections.some((c) => c.id === id) && !isConnectionOpen(id),
                 );
@@ -47,10 +54,12 @@ export function useRestoreLastSession(onConnecting?: (connectionId: string | nul
                     activeId,
                     connect,
                     onForegroundStart: (id) => {
+                        if (isSuperseded()) return;
                         foregroundId = id;
                         onConnecting?.(id);
                     },
                     onForegroundReady: () => {
+                        if (isSuperseded()) return;
                         onConnecting?.(null);
                         if (foregroundId) navigate(buildEditorRoute(foregroundId));
                     },
@@ -60,7 +69,7 @@ export function useRestoreLastSession(onConnecting?: (connectionId: string | nul
             } catch (e) {
                 console.error('Auto-connect to last connections failed:', e);
             } finally {
-                onConnecting?.(null);
+                if (!isSuperseded()) onConnecting?.(null);
             }
         })();
     }, [
@@ -73,5 +82,6 @@ export function useRestoreLastSession(onConnecting?: (connectionId: string | nul
         navigate,
         platform,
         onConnecting,
+        isSuperseded,
     ]);
 }

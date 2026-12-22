@@ -54,6 +54,8 @@ export interface DriverMigrationRecord {
  * "forced" is a separate, later decision; the default everywhere is "opt-in". */
 export type MigrationMode = 'opt-in' | 'forced';
 
+export type ManualCommitCloseAction = 'ask' | 'commit' | 'rollback';
+
 export interface Settings {
     resultPageSize: number; // Changed from queryLimit to match backend config
     language: AppLanguage;
@@ -107,6 +109,8 @@ export interface Settings {
     copyNullLabel?: CopyNullLabel;
     /** Whether the row editor sidebar follows row selection. Default: true. */
     rowEditorFollowSelection?: boolean;
+    /** Scroll the grid to a clicked cell that is only partly visible. Default: true. */
+    scrollToClickedCell?: boolean;
     groupSidebarConnectionsByFolder?: boolean;
     /** What happens on double-click of a data cell: "inline" (edit in place), "sidebar" (open in row editor), "both" (inline + update sidebar). Default: "inline". */
     cellDoubleClickAction?: 'inline' | 'sidebar' | 'both';
@@ -151,6 +155,9 @@ export interface Settings {
     notifyLongQueries?: boolean;
     /** Minimum execution time in seconds before a finished query triggers a notification. Default: 20. */
     notifyLongQueriesThresholdSec?: number;
+    /** What closing a tab or disconnecting does with a Manual commit
+     * transaction that holds changes. Default: "ask". */
+    manualCommitCloseAction?: ManualCommitCloseAction;
     // SQL Formatter
     formatterKeywordCase?: 'upper' | 'lower' | 'preserve';
     formatterIndentStyle?: 'standard' | 'tabularLeft' | 'tabularRight';
@@ -176,6 +183,9 @@ export interface Settings {
     mcpOutputFormat?: 'json' | 'toon';
     mcpReadonlyDefault?: boolean;
     mcpReadonlyConnections?: string[];
+    mcpDisabledDefault?: boolean;
+    mcpDisabledConnections?: string[];
+    mcpAllowedConnections?: string[];
     mcpApprovalMode?: 'off' | 'writes_only' | 'all';
     mcpApprovalTimeoutSeconds?: number;
     mcpPreflightExplain?: boolean;
@@ -264,6 +274,7 @@ export const DEFAULT_SETTINGS: Settings = {
     connectionColorBar: false,
     defaultSortDirection: 'asc',
     rememberTableLayout: true,
+    scrollToClickedCell: true,
     resultFontFamily: 'JetBrains Mono',
     aiEnabled: false,
     aiInlineCompletionEnabled: false,
@@ -299,6 +310,7 @@ export const DEFAULT_SETTINGS: Settings = {
     safetyConfirmationDelayEnabled: false,
     notifyLongQueries: true,
     notifyLongQueriesThresholdSec: 20,
+    manualCommitCloseAction: 'ask',
     formatterKeywordCase: 'upper',
     formatterIndentStyle: 'standard',
     formatterTabWidth: 2,
@@ -318,6 +330,9 @@ export const DEFAULT_SETTINGS: Settings = {
     mcpOutputFormat: 'json',
     mcpReadonlyDefault: false,
     mcpReadonlyConnections: [],
+    mcpDisabledDefault: false,
+    mcpDisabledConnections: [],
+    mcpAllowedConnections: [],
     mcpApprovalMode: 'writes_only',
     mcpApprovalTimeoutSeconds: 120,
     mcpPreflightExplain: true,
